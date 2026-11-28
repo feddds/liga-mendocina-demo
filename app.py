@@ -5,6 +5,9 @@ from email.mime.application import MIMEApplication
 from flask import Flask, request, redirect, session, render_template_string, Response, send_file, g
 from fpdf import FPDF
 
+def s(x):
+    return '' if x is None else str(x)
+
 app = Flask(__name__)
 app.secret_key = "liga-mendocina-demo-123"
 import os
@@ -118,8 +121,8 @@ def init_db():
             db.execute("INSERT OR IGNORE INTO categorias VALUES (?)", (c0,))
     cur5 = db.execute("SELECT COUNT(*) FROM cargos").fetchone()[0]
     if cur5 == 0:
-        for n0, m0 in [("Inscripcion Anual Liga 2026/2027", 40000), ("Seguro Deportivo Obligatorio", 8000), ("Carnet / Ficha del Jugador", 5000)]:
-            db.execute("INSERT OR IGNORE INTO cargos VALUES (?, ?)", (n0, m0))
+        for n0, m0 in [("Inscripción", 90000), ("Pase", 45000)]:
+            db.execute("INSERT OR IGNORE INTO cargos (nombre, concepto, monto) VALUES (?, ?, ?)", (n0, n0, m0))
     cur3 = db.execute("SELECT COUNT(*) FROM clubes").fetchone()[0]
     if cur3 == 0:
         clubs_existentes = set()
@@ -148,18 +151,20 @@ def get_usuario(email):
 def crear_usuario(email, dni):
     db = get_db()
     # CONTROL DNI UNICO: un DNI no puede estar en 2 usuarios
-    db.execute("INSERT INTO usuarios VALUES (?,?,?)", (email, dni, dni))
+    # nombre del jugador si existe, si no el email
+    nombre_jug = JUGADORES.get(dni, {}).get("nombre", "") if 'JUGADORES' in globals() else ""
+    db.execute("INSERT OR IGNORE INTO usuarios (email, dni_jugador, password, nombre) VALUES (?,?,?,?)", (email, dni, dni, nombre_jug))
     db.commit()
 
 def agregar_pago(email, cid):
     db = get_db()
-    db.execute("INSERT OR IGNORE INTO pagos VALUES (?,?)", (email, cid))
+    db.execute("INSERT OR IGNORE INTO pagos (email, cargo_id) VALUES (?,?)", (email, cid))
     db.commit()
 
 def pagar_todo_db(email):
     db = get_db()
     for c in get_cargos_pago():
-        db.execute("INSERT OR IGNORE INTO pagos VALUES (?,?)", (email, c["id"]))
+        db.execute("INSERT OR IGNORE INTO pagos (email, cargo_id) VALUES (?,?)", (email, c["id"]))
     db.commit()
 
 def todos_usuarios():
@@ -226,7 +231,7 @@ def crear_usuario_club(club):
     while db.execute("SELECT 1 FROM clubes_usuarios WHERE usuario=?", (usuario,)).fetchone():
         usuario = f"{base}_{i}"
         i += 1
-    db.execute("INSERT OR REPLACE INTO clubes_usuarios VALUES (?,?,?)", (club, usuario, "1234"))
+    db.execute("INSERT OR IGNORE INTO clubes_usuarios VALUES (?,?,?)", (club, usuario, "1234"))
     db.commit()
     return usuario
 
@@ -260,8 +265,8 @@ def migrar_cargos_viejos():
         rows = [r[0] for r in db.execute("SELECT nombre FROM cargos").fetchall()]
         if "INSCRIPCION" in rows or "SEGURO" in rows or "CARNET" in rows:
             db.execute("DELETE FROM cargos")
-            for n0, m0 in [("Inscripcion Anual Liga 2026/2027", 40000), ("Seguro Deportivo Obligatorio", 8000), ("Carnet / Ficha del Jugador", 5000)]:
-                db.execute("INSERT OR IGNORE INTO cargos VALUES (?, ?)", (n0, m0))
+            for n0, m0 in [("Inscripción", 90000), ("Pase", 45000)]:
+                db.execute("INSERT OR IGNORE INTO cargos (nombre, concepto, monto) VALUES (?, ?, ?)", (n0, n0, m0))
             db.commit()
     except Exception as e:
         print("migrar cargos:", e)
@@ -269,8 +274,8 @@ def migrar_cargos_viejos():
 def get_cargos_pago():
     migrar_cargos_viejos()
     db = get_db()
-    rows = db.execute("SELECT nombre, monto FROM cargos ORDER BY rowid").fetchall()
-    return [{"id": i+1, "nombre": n, "monto": m} for i, (n, m) in enumerate(rows)]
+    rows = db.execute("SELECT id, nombre, monto FROM cargos ORDER BY id").fetchall()
+    return [{"id": r[0], "nombre": r[1], "monto": r[2]} for r in rows]
 
 def get_cargos():
     db = get_db()
@@ -278,7 +283,7 @@ def get_cargos():
 
 def agregar_cargo_db(nombre, monto):
     db = get_db()
-    db.execute("INSERT OR REPLACE INTO cargos VALUES (?, ?)", (nombre, monto))
+    db.execute("INSERT OR REPLACE INTO cargos (nombre, concepto, monto) VALUES (?, ?, ?)", (nombre, nombre, monto))
     db.commit()
 
 def borrar_cargo_db(nombre):
@@ -332,9 +337,9 @@ def generar_pdf_recibo(nombre_jugador, dni, club, total):
     except:
         pass
     pdf.set_font("Arial", "B", 18)
-    pdf.cell(0, 15, "LIGA MENDOCINA DE FUTBOL", ln=True, align="C")
+    pdf.cell(0, 15, "LiMen - Liga Mendoza", ln=True, align="C")
     pdf.set_font("Arial", "", 12)
-    pdf.cell(0, 10, "Recibo de Pago - Autogestion", ln=True, align="C")
+    pdf.cell(0, 10, "Recibo de Pago - Autogestión - LiMen", ln=True, align="C")
     pdf.ln(10)
     pdf.cell(0, 10, "Jugador: " + nombre_jugador, ln=True)
     pdf.cell(0, 10, "DNI: " + dni + " - Club: " + club, ln=True)
@@ -349,7 +354,7 @@ def generar_pdf_recibo(nombre_jugador, dni, club, total):
         for c in lista:
             pdf.cell(0, 10, " - " + c["nombre"] + ": $" + str(c["monto"]), ln=True)
     else:
-        pdf.cell(0, 10, " - Concepto: Inscripcion + Seguro + Carnet", ln=True)
+        pdf.cell(0, 10, " - Concepto: Inscripción + Pase", ln=True)
     pdf.cell(0, 10, "Total abonado: $" + str(total), ln=True)
     pdf.cell(0, 10, "Medio: Mercado Pago (DEMO)", ln=True)
     pdf.cell(0, 10, "Estado: HABILITADO", ln=True)
@@ -361,8 +366,8 @@ ESTILO = """
 <style>
 body{font-family:Arial,sans-serif;background:#eef2f0;padding:76px 16px 16px;margin:0}
 .card{background:white;max-width:780px;margin:12px auto;padding:24px;border-radius:16px;box-shadow:0 4px 20px rgba(0,0,0,.08)}
-.logo{width:140px;display:block;margin:0 auto 8px;border-radius:12px}
-.logo-mini{width:70px;display:block;margin:0 auto 6px;border-radius:10px}
+.logo{width:auto;max-width:260px;height:auto;display:block;margin:0 auto 8px;border-radius:12px}
+.logo-mini{width:auto;max-width:180px;height:auto;display:block;margin:0 auto 6px;border-radius:10px}
 h1{color:#0a4a2b;text-align:center;font-size:26px} h2{color:#0a4a2b;font-size:22px}
 input{width:100%;padding:14px;margin:8px 0 14px;border:1.5px solid #ddd;border-radius:10px;font-size:16px}
 button{background:#00a650;color:white;border:none;padding:15px;width:100%;border-radius:10px;font-size:16px;cursor:pointer;font-weight:700;margin-top:6px}
@@ -382,7 +387,7 @@ th{background:#0a4a2b;color:white}
 .navbar{position:fixed;top:0;left:0;right:0;z-index:1000;background:#0a4a2b;box-shadow:0 2px 12px rgba(0,0,0,.25);padding:0 16px}
 .navbar-inner{max-width:900px;margin:0 auto;display:flex;align-items:center;gap:14px;height:60px}
 .navbar-brand{display:flex;align-items:center;gap:10px;color:white;text-decoration:none}
-.navbar-brand img{width:38px;height:38px;object-fit:cover;border-radius:8px;background:white}
+.navbar-brand img{width:auto;height:36px;object-fit:contain;border-radius:6px;background:white;padding:3px 8px;max-width:150px}
 .navbar-brand b{font-size:15px;line-height:1.1;display:block}
 .navbar-brand span{font-size:11px;opacity:.85;font-weight:400;display:block}
 .navbar-links{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
@@ -405,7 +410,7 @@ th{background:#0a4a2b;color:white}
 
 </style>
 <nav class="navbar"><div class="navbar-inner">
-<a class="navbar-brand" href="/"><img src="/logo.png"><span><b>LIGA MENDOCINA</b><span>Autogestion de Jugadores</span></span></a>
+<a class="navbar-brand" href="/"><img src="/logo.png"><span><b>LiMen</b><span>Autogestión de Jugadores - LiMen</span></span></a>
 <div class="navbar-links">
 <a href="/">Inicio</a>
 <a href="/registro">Crear Cuenta</a>
@@ -421,8 +426,8 @@ def index():
     return render_template_string(ESTILO + """
     <div class="card center">
         <img src="/logo.png" class="logo">
-        <h1>LIGA MENDOCINA DE FUTBOL</h1>
-        <p><b>Autogestion de Jugadores</b><br>Paga la inscripcion sin hacer cola</p>
+        <h1>LiMen - Liga Mendoza</h1>
+        <p><b>Autogestión de Jugadores - LiMen</b><br>Paga la inscripcion sin hacer cola</p>
         <a href="/registro"><button>SOY PADRE / MADRE - CREAR MI CUENTA</button></a><br><br>
         <a href="/login"><button style="background:#222">YA TENGO CUENTA - INGRESAR</button></a><br><br>
         <a href="/admin">Acceso Liga / Admin</a>
@@ -446,7 +451,7 @@ def registro():
             return redirect("/login")
         crear_usuario(email, dni)
         jug = JUGADORES[dni]
-        enviar_email(email, "Tu cuenta Liga Mendocina - Bienvenido", "Hola! Tu cuenta fue creada.\nUsuario: " + email + "\nClave: " + dni + "\nJugador: " + jug["nombre"])
+        enviar_email(email, "Tu cuenta LiMen - Bienvenido", "Hola! Tu cuenta fue creada.\nUsuario: " + email + "\nClave: " + dni + "\nJugador: " + jug["nombre"])
         return render_template_string(ESTILO + "<div class='card center'><h2>Cuenta creada!</h2><p>Te enviamos un correo a <b>" + email + "</b></p><p><b>Clave:</b> " + dni + "<br><b>Jugador:</b> " + jug["nombre"] + "</p><a href='/login'><button>INGRESAR AHORA</button></a></div>")
     return render_template_string(ESTILO + """
     <div class="card"><img src="/logo.png" class="logo-mini"><h2 class="center">Crear cuenta</h2>
@@ -531,7 +536,7 @@ def pagar(cid):
         jug = JUGADORES[u["dni_jugador"]]
         monto_pago = sum(c["monto"] for c in get_cargos_pago() if c["id"] == cid)
         pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], monto_pago)
-        enviar_email(email, "Recibo de Pago - Liga Mendocina", "Gracias! Pagaste $" + str(monto_pago) + " por " + jug["nombre"] + ". Adjunto tu recibo.", pdf_bytes=pdf_bytes)
+        enviar_email(email, "Recibo de Pago - LiMen", "Gracias! Pagaste $" + str(monto_pago) + " por " + jug["nombre"] + ". Adjunto tu recibo.", pdf_bytes=pdf_bytes)
     return redirect("/panel")
 
 @app.route("/pagar_todo")
@@ -543,7 +548,7 @@ def pagar_todo():
     jug = JUGADORES[u["dni_jugador"]]
     monto_pago = sum(c["monto"] for c in get_cargos_pago())
     pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], monto_pago)
-    enviar_email(email, "Recibo de Pago - Liga Mendocina", "Gracias! Pagaste $" + str(monto_pago) + " por " + jug["nombre"] + ". Adjunto tu recibo. Ya estas HABILITADO.", pdf_bytes=pdf_bytes)
+    enviar_email(email, "Recibo de Pago - LiMen", "Gracias! Pagaste $" + str(monto_pago) + " por " + jug["nombre"] + ". Adjunto tu recibo. Ya estas HABILITADO.", pdf_bytes=pdf_bytes)
     return redirect("/panel")
 
 
@@ -674,7 +679,7 @@ def admin_login():
             return redirect("/admin/panel")
         return render_template_string(ESTILO + "<div class='card center'><h2>Datos incorrectos</h2><a href='/admin'><button class='btn-sec'>Reintentar</button></a></div>")
     return render_template_string(ESTILO + """
-    <div class="card"><img src="/logo.png" class="logo-mini"><h2 class="center">Panel Liga - Admin</h2>
+    <div class="card"><img src="/logo.png" class="logo-mini"><h2 class="center">Panel LiMen - Admin</h2>
     <form method="post"><label>Usuario Admin</label><input name="email" required placeholder="admin@liga.com">
     <label>Clave</label><input name="password" type="password" required><button class="btn-admin">ENTRAR AL PANEL</button></form>
     <p class="small">Demo: admin@liga.com / admin123</p><a href="/">Volver</a></div>
@@ -728,9 +733,9 @@ def admin_panel():
             badge = '<span class="badge habilitado">HABILITADO</span>'
         else:
             badge = '<span class="badge pendiente-bg">PENDIENTE</span>'
-        filas += "<tr><td><b>" + jug["nombre"] + "</b><br><span class='small'>" + email + "</span></td><td>" + jug["club"] + "<br>" + jug["categoria"] + "</td><td>$" + str(pagado) + "</td><td>" + badge + "</td></tr>"
+        filas += "<tr><td><b>" + str(jug["nombre"] or "") + "</b><br><span class='small'>" + str(email or "") + "</span></td><td>" + str(jug["club"] or "") + "<br>" + str(jug["categoria"] or "") + "</td><td>$" + str(pagado or 0) + "</td><td>" + str(badge or "") + "</td></tr>"
     html = "<div class='card' style='max-width:900px'><div class='center'><img src='/logo.png' class='logo-mini'></div>"
-    html += "<div class='topbar'><h2>Panel Liga Mendocina</h2><a href='/admin/salir'>Salir</a></div>"
+    html += "<div class='topbar'><h2>Panel LiMen</h2><a href='/admin/salir'>Salir</a></div>"
     total_pendiente = total_posible - total_recaudado
     pct = round(total_recaudado * 100 / total_posible) if total_posible > 0 else 0
     html += "<div class='kpi'><div><span>RECAUDADO</span><b>$" + str(total_recaudado) + "</b></div><div><span>TOTAL PENDIENTE</span><b style='color:#c0392b'>$" + str(total_pendiente) + "</b></div><div><span>HABILITADOS</span><b>" + str(cant_pagados) + "</b></div><div><span>PENDIENTES</span><b>" + str(cant_pendientes) + "</b></div></div>"
@@ -739,7 +744,7 @@ def admin_panel():
     filas_cargo = ""
     for cid, d in por_cargo_stats.items():
         pendiente_cargo = d["monto"] * len(USUARIOS) - d["cobrado"]
-        filas_cargo += "<tr><td>" + d["nombre"] + "</td><td>$" + str(d["monto"]) + "</td><td style='color:green'><b>$" + str(d["cobrado"]) + "</b></td><td style='color:#c0392b'><b>$" + str(pendiente_cargo) + "</b></td><td>" + str(d["cant"]) + " / " + str(len(USUARIOS)) + "</td></tr>"
+        filas_cargo += "<tr><td>" + s(d["nombre"]) + "</td><td>$" + str(d["monto"] or 0) + "</td><td style='color:green'><b>$" + str(d["cobrado"] or 0) + "</b></td><td style='color:#c0392b'><b>$" + str(pendiente_cargo or 0) + "</b></td><td>" + str(d["cant"] or 0) + " / " + str(len(USUARIOS)) + "</td></tr>"
     # --- GRAFICO TORTA ---
     colores = ["#2e7d32", "#ff7f00", "#007bff", "#6a1b9a", "#e91e63", "#00bcd4"]
     total_para_torta = total_recaudado if total_recaudado > 0 else total_pendiente
@@ -1138,7 +1143,25 @@ def admin_clubes():
     <p class="small">El club se carga una sola vez aca. Despues al cargar jugadores solo se elige de la lista.</p>
     <form method="post"><label>Nombre del Club</label><input name="nombre" required placeholder="Ej: GODOY CRUZ ANTONIO TOMBA">
     <button style="background:#6a1b9a">+ AGREGAR CLUB</button></form>
-    <h3>Clubes cargados (""" + str(len(clubes)) + """)</h3>
+    <h3><input id="filtro_clubes" placeholder="🔍 Buscar club... Ej: GODOY, LUJAN, CHACRAS" style="width:100%;padding:12px;border-radius:10px;border:2px solid #1a5c34;font-size:16px;margin:10px 0" onkeyup="filtrarClubes()">
+<script>
+function filtrarClubes(){
+  var q = document.getElementById('filtro_clubes').value.toLowerCase();
+  var filas = document.querySelectorAll('table tr');
+  var count = 0;
+  filas.forEach(function(tr, i){
+    if(i==0) return;
+    var texto = tr.innerText.toLowerCase();
+    var mostrar = texto.includes(q);
+    tr.style.display = mostrar ? '' : 'none';
+    if(mostrar) count++;
+  });
+  var titulo = document.getElementById('titulo_clubes');
+  if(titulo && q) titulo.innerText = 'Clubes encontrados (' + count + ')';
+  if(titulo && !q) titulo.innerText = titulo.dataset.orig || titulo.innerText;
+}
+</script>
+Clubes cargados (""" + str(len(clubes)) + """)</h3>
     <table><tr><th>Club</th><th>Jugadores</th><th>Acciones</th></tr>""" + filas_c + """</table>
     <a href="/admin/jugadores"><button>CARGAR JUGADORES CON ESTOS CLUBES</button></a></div>
     """)
@@ -1258,7 +1281,7 @@ def admin_cargos():
     return render_template_string(ESTILO + """
     <div class="card" style="max-width:800px"><img src="/logo.png" class="logo-mini">
     <div class="topbar"><h2>ABM Cargos</h2><a href="/admin/panel">Volver al panel</a></div>
-    <p class="small">Aca definis que se cobra: Inscripcion, Seguro, Carnet, y cuanto sale cada uno.</p>
+    <p class="small">Aca definis que se cobra: Inscripción y Pase, y cuanto sale cada uno.</p>
     <form method="post"><label>Nombre del Cargo</label><input name="nombre" required placeholder="Ej: Seguro Deportivo Obligatorio">
     <label>Monto $</label><input name="monto" type="number" required placeholder="Ej: 30000">
     <button style="background:#ff7f00">+ AGREGAR / ACTUALIZAR CARGO</button></form>
@@ -1278,7 +1301,7 @@ def admin_editar_cargo(nombre):
         except: monto = monto_actual
         if nuevo:
             db.execute("DELETE FROM cargos WHERE nombre=?", (nombre,))
-            db.execute("INSERT OR REPLACE INTO cargos VALUES (?, ?)", (nuevo, monto))
+            db.execute("INSERT INTO cargos (concepto, monto, categoria, nombre) VALUES (?, ?, 'Liga', ?)", (nuevo, monto, nuevo))
             db.commit()
         return redirect("/admin/cargos")
     return render_template_string(ESTILO + """
@@ -1337,23 +1360,168 @@ def club_panel():
         if not hab: continue
         total_hab += 1
         filas += f"<tr><td><b>{jug.get('nombre','')}</b></td><td>{dni}</td><td>{jug.get('categoria','')}</td><td>HABILITADO</td></tr>"
-    return render_template_string(ESTILO + f"<div class='card' style='max-width:900px'><h2>{club}</h2><p>Usuario: <b>{usuario}</b> | Jugadores HABILITADOS: <b>{total_hab}</b></p><div style='text-align:center;margin:15px 0'><a href='/club/exportar' style='display:block;background:#28a745;color:white;padding:18px;border-radius:12px;font-weight:900;text-decoration:none;font-size:18px'>DESCARGAR PLANILLA HABILITADOS</a></div><table><tr><th>Jugador</th><th>DNI</th><th>Categoria</th><th>Estado</th></tr>{filas}</table><br><a href='/logout'><button class='btn-sec'>Salir</button></a></div>")
+    return render_template_string(ESTILO + f"<div class='card' style='max-width:900px'><h2>{club}</h2><p>Usuario: <b>{usuario}</b> | Jugadores HABILITADOS: <b>{total_hab}</b></p><div style='text-align:center;margin:15px 0'><a href='/club/exportar' style='display:block;background:#28a745;color:white;padding:18px;border-radius:12px;font-weight:900;text-decoration:none;font-size:18px'>DESCARGAR PLANILLA HABILITADOS</a></div><table><tr><th>Jugador</th><th>DNI</th><th>Categoria</th><th>Estado</th></tr>{filas}</table><br><a href='/club/pagos'><button class='btn-sec' style='background:#2e7d32;color:white;width:100%;padding:12px;border-radius:10px;font-weight:bold;margin-bottom:8px'>💰 VER PAGOS</button></a><a href='/logout'><button class='btn-sec' style='width:100%;padding:12px;border-radius:10px;font-weight:bold'>Salir</button></a></div>")
 
 @app.route("/club/exportar")
 def club_exportar():
+    from fpdf import FPDF
+    from datetime import datetime
     usuario = session.get("club_usuario")
     club = session.get("club")
     if not usuario: return redirect("/login")
     hab_map = _map_dni_a_habilitado()
-    output = io.StringIO()
-    writer = csv.writer(output)
-    writer.writerow(["Jugador","DNI","Club","Categoria","Estado"])
+    jugadores_hab = []
     for dni, jug in JUGADORES.items():
         if jug.get("club") != club: continue
         hab, pagado, total = hab_map.get(str(dni), (False, 0, 0))
         if not hab: continue
-        writer.writerow([jug.get("nombre",""), dni, club, jug.get("categoria",""), "HABILITADO"])
-    return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": f"attachment; filename=habilitados_{slug_club(club)}.csv"})
+        jugadores_hab.append((jug.get("nombre",""), str(dni), jug.get("categoria",""), jug.get("torneo","")))
+    jugadores_hab.sort(key=lambda x: x[0])
+    torneo = jugadores_hab[0][3] if jugadores_hab else ""
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=20)
+    pdf.add_page()
+    # Encabezado
+    try:
+        pdf.image("logo.png", x=10, y=8, w=28)
+    except: pass
+    pdf.set_font("Helvetica", "B", 18)
+    pdf.set_xy(42, 10)
+    pdf.cell(0, 8, "LiMen - Liga Mendocina", ln=True)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.set_x(42)
+    pdf.cell(0, 5, "PLANILLA DE JUGADORES HABILITADOS", ln=True)
+    pdf.set_font("Helvetica", "", 9)
+    pdf.set_x(42)
+    pdf.cell(0, 5, f"Generada: {datetime.now().strftime('%d/%m/%Y %H:%M')}  |  Usuario: {usuario}", ln=True)
+    pdf.ln(8)
+    # Datos del club
+    pdf.set_fill_color(20, 90, 50)
+    pdf.set_text_color(255,255,255)
+    pdf.set_font("Helvetica", "B", 12)
+    pdf.cell(0, 10, f"  {club}", fill=True, ln=True)
+    pdf.set_text_color(0,0,0)
+    pdf.set_font("Helvetica", "", 10)
+    pdf.cell(0, 7, f"Torneo: {torneo}   |   Jugadores habilitados: {len(jugadores_hab)}", ln=True)
+    pdf.ln(3)
+    # Tabla
+    pdf.set_fill_color(20, 90, 50)
+    pdf.set_text_color(255,255,255)
+    pdf.set_font("Helvetica", "B", 10)
+    pdf.cell(75, 9, "  JUGADOR", border=1, fill=True)
+    pdf.cell(35, 9, "DNI", border=1, fill=True, align="C")
+    pdf.cell(35, 9, "CATEGORIA", border=1, fill=True, align="C")
+    pdf.cell(45, 9, "ESTADO", border=1, fill=True, align="C", ln=True)
+    pdf.set_text_color(0,0,0)
+    pdf.set_font("Helvetica", "", 10)
+    for idx, (nom, dni, cat, tor) in enumerate(jugadores_hab):
+        if idx % 2 == 0:
+            pdf.set_fill_color(240, 245, 240)
+        else:
+            pdf.set_fill_color(255,255,255)
+        pdf.cell(75, 8, f"  {nom}", border=1, fill=True)
+        pdf.cell(35, 8, dni, border=1, fill=True, align="C")
+        pdf.cell(35, 8, cat, border=1, fill=True, align="C")
+        pdf.cell(45, 8, "HABILITADO", border=1, fill=True, align="C", ln=True)
+    if not jugadores_hab:
+        pdf.cell(0, 8, "Sin jugadores habilitados", border=1, ln=True, align="C")
+    pdf.ln(10)
+    pdf.set_font("Helvetica", "", 9)
+    pdf.cell(0, 5, "Firma Responsable del Club: ________________________________", ln=True)
+    pdf.ln(4)
+    pdf.cell(0, 5, "Firma LiMen: ________________________________", ln=True)
+    pdf.ln(4)
+    pdf.set_font("Helvetica", "I", 8)
+    pdf.cell(0, 5, "Documento generado desde el sistema LiMen - Valido como planilla de habilitados.", align="C")
+    out = bytes(pdf.output())
+    return Response(out, mimetype="application/pdf", headers={"Content-Disposition": f"attachment; filename=habilitados_{slug_club(club)}.pdf"})
+
+
+# --- PARCHE CAT: CAMBIAR CLAVE CLUB ---
+@app.route("/club/cambiar_clave", methods=["GET","POST"])
+def club_cambiar_clave():
+    usuario = session.get("club_usuario")
+    club = session.get("club")
+    if not usuario: return redirect("/login")
+    if request.method == "POST":
+        nueva = request.form.get("nueva","").strip()
+        repetir = request.form.get("repetir","").strip()
+        if len(nueva) < 4:
+            return render_template_string(ESTILO + "<div class='card center'><h2>Clave muy corta</h2><p>Minimo 4 caracteres.</p><a href='/club/cambiar_clave'><button>Intentar de nuevo</button></a></div>")
+        if nueva != repetir:
+            return render_template_string(ESTILO + "<div class='card center'><h2>No coinciden</h2><p>Las dos claves no son iguales.</p><a href='/club/cambiar_clave'><button>Intentar de nuevo</button></a></div>")
+        db = get_db()
+        db.execute("UPDATE clubes_usuarios SET password=? WHERE usuario=?", (nueva, usuario))
+        db.commit()
+        return render_template_string(ESTILO + f"<div class='card center'><h2>✅ Clave cambiada</h2><p>Club: <b>{club}</b><br>Usuario: <b>{usuario}</b><br>Nueva clave guardada.</p><a href='/club/panel'><button>Volver al Panel</button></a></div>")
+    return render_template_string(ESTILO + f"<div class='card center'><h2>Cambiar Clave</h2><p>Club: <b>{club}</b><br>Usuario: <b>{usuario}</b></p><form method='post'><label>Nueva clave</label><input name='nueva' type='text' required minlength='4'><label>Repetir nueva clave</label><input name='repetir' type='text' required minlength='4'><br><button>GUARDAR NUEVA CLAVE</button></form><br><a href='/club/panel'>Cancelar</a></div>")
+
+
+@app.route("/club/pagos")
+def club_pagos():
+    club = session.get("club")
+    if not club:
+        return redirect("/login")
+    db = get_db()
+    db.execute("CREATE TABLE IF NOT EXISTS pagos (id INTEGER PRIMARY KEY AUTOINCREMENT, dni TEXT, club TEXT, monto REAL, fecha TEXT DEFAULT CURRENT_TIMESTAMP, concepto TEXT, pagado_por TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS cargos (id INTEGER PRIMARY KEY AUTOINCREMENT, concepto TEXT, monto REAL, categoria TEXT)")
+    db.commit()
+    cargos = db.execute("SELECT * FROM cargos ORDER BY id").fetchall()
+    cargos_html = ""
+    for c in cargos:
+        cargos_html += "<tr><td>" + s(c["concepto"]) + "</td><td>" + s(c["categoria"]) + "</td><td style='text-align:right'>$ " + format(c["monto"] or 0, ",.0f") + "</td></tr>"
+    if not cargos_html:
+        cargos_html = "<tr><td colspan=3 style='text-align:center'>Admin aun no definio cargos</td></tr>"
+    try:
+        jugadores = db.execute("SELECT * FROM jugadores WHERE club=? ORDER BY apellido, nombre", (club,)).fetchall()
+    except Exception:
+        jugadores = db.execute("SELECT * FROM jugadores WHERE club=? ORDER BY nombre", (club,)).fetchall()
+    filas = ""
+    total_pagado = 0
+    for j in jugadores:
+        try:
+            dni = str(j["dni"])
+            nom = s(j["apellido"]) + " " + s(j["nombre"]) if "apellido" in j.keys() else s(j["nombre"])
+        except Exception:
+            dni = str(j[1])
+            nom = str(j[0])
+        # Buscar email del jugador por su DNI, los pagos se guardan por EMAIL
+        row_u = db.execute("SELECT email FROM usuarios WHERE dni_jugador=?", (dni,)).fetchone()
+        email_jug = row_u["email"] if row_u else None
+        pagos = []
+        if email_jug:
+            pagos = db.execute("SELECT * FROM pagos WHERE email=? ORDER BY fecha DESC", (email_jug,)).fetchall()
+        if not pagos:
+            pagos = db.execute("SELECT * FROM pagos WHERE dni=? ORDER BY fecha DESC", (dni,)).fetchall()
+        # Mapa cargo_id -> (concepto, monto) para calcular total
+        cargos_map = {c["id"]: c for c in db.execute("SELECT * FROM cargos").fetchall()}
+        def monto_pago(x):
+            if x["monto"]:
+                return x["monto"]
+            c = cargos_map.get(x["cargo_id"])
+            return (c["monto"] if c else 0) or 0
+        def concepto_pago(x):
+            if x["concepto"]:
+                return x["concepto"]
+            c = cargos_map.get(x["cargo_id"])
+            return (c["concepto"] or c["nombre"]) if c else ("Cargo #" + str(x["cargo_id"] or ""))
+        total = sum([monto_pago(x) for x in pagos]) if pagos else 0
+        total_pagado += total
+        if pagos:
+            detalle = ""
+            for x in pagos:
+                detalle += s(x["fecha"])[:10] + " - " + s(concepto_pago(x)) + " - $ " + format(monto_pago(x), ",.0f") + " (" + s(x["pagado_por"] or "papa/mama") + ")<br>"
+        else:
+            detalle = "<i>Sin pagos registrados</i>"
+        filas += "<tr><td>" + nom + "<br><small>DNI " + dni + "</small></td><td>" + detalle + "</td><td style='text-align:right;font-weight:bold'>$ " + format(total, ",.0f") + "</td></tr>"
+    if not filas:
+        filas = "<tr><td colspan=3 style='text-align:center'>Sin jugadores</td></tr>"
+    html = ESTILO + "<div class='card'><h2 style='text-align:center'>Pagos - " + s(club) + "</h2>"
+    html += "<h3>Cargos definidos por Admin</h3><table><tr><th>Concepto</th><th>Categoria</th><th>Monto</th></tr>" + cargos_html + "</table>"
+    html += "<h3>Pagos realizados por papa/mama</h3><table><tr><th>Jugador</th><th>Detalle pagos</th><th>Total Pagado</th></tr>" + filas + "</table>"
+    html += "<p style='text-align:center'>Total pagado del club: <b>$ " + format(total_pagado, ",.0f") + "</b></p>"
+    html += "<br><div style='text-align:center'><a href='/club/panel'><button>Volver al Panel</button></a></div></div>"
+    return render_template_string(html)
 
 @app.route("/logout")
 def logout():
@@ -1553,4 +1721,4 @@ def admin_tutores():
 if __name__ == "__main__":
     import os
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=False)
+    app.run(host="0.0.0.0", port=port, debug=True)
