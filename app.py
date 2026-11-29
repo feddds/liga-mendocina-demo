@@ -275,7 +275,7 @@ def migrar_cargos_viejos():
 
 # --- Esquema esperado (el bueno, el de tu PC) ---
 ESQUEMA_ESPERADO = {
-    "pagos": [("id","INTEGER PRIMARY KEY AUTOINCREMENT"),("dni","TEXT"),("club","TEXT"),("monto","REAL"),("fecha","TEXT DEFAULT CURRENT_TIMESTAMP"),("concepto","TEXT"),("pagado_por","TEXT"),("cargo_id","INTEGER"),("email","TEXT"),("nombre","TEXT")],
+    "pagos": [("id","INTEGER PRIMARY KEY AUTOINCREMENT"),("dni","TEXT"),("club","TEXT"),("monto","REAL"),("fecha","TEXT"),("concepto","TEXT"),("pagado_por","TEXT"),("cargo_id","INTEGER"),("email","TEXT"),("nombre","TEXT")],
     "jugadores": [("dni","TEXT"),("nombre","TEXT"),("club","TEXT"),("categoria","TEXT"),("torneo","TEXT"),("temporada","TEXT"),("tipo","TEXT"),("nivel","TEXT DEFAULT 'Aficionado'"),("fecha_nac","TEXT"),("estado","TEXT DEFAULT 'ACTIVO'"),("email","TEXT"),("telefono","TEXT"),("celular","TEXT"),("direccion","TEXT"),("nacimiento","TEXT"),("sexo","TEXT"),("padre","TEXT"),("madre","TEXT"),("tutor","TEXT"),("contacto","TEXT"),("observaciones","TEXT"),("habilitado","TEXT"),("pago","TEXT"),("pagado","TEXT"),("debe","TEXT"),("saldo","TEXT"),("apellido","TEXT")],
     "cargos": [("nombre","TEXT"),("monto","REAL DEFAULT 0"),("concepto","TEXT"),("categoria","TEXT DEFAULT 'Liga'")],
 }
@@ -294,7 +294,8 @@ def ensure_all_schema(db):
                     if nombre_col == "id":
                         continue
                     try:
-                        db.execute(f"ALTER TABLE {tabla} ADD COLUMN {nombre_col} {tipo_col}")
+                        tipo_limpio = tipo_col.replace("DEFAULT CURRENT_TIMESTAMP", "").replace("DEFAULT CURRENT_DATE", "").strip()
+                        db.execute(f"ALTER TABLE {tabla} ADD COLUMN {nombre_col} {tipo_limpio}")
                         print(f"ensure_all: agregada {tabla}.{nombre_col}")
                     except Exception as e:
                         print(f"ensure_all {tabla}.{nombre_col}:", e)
