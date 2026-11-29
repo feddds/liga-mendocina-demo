@@ -729,6 +729,47 @@ def descargar_recibo_total():
     return (pdf_bytes, 200, {"Content-Type": "application/pdf", "Content-Disposition": "attachment; filename=recibo_total.pdf"})
 
 @app.route("/admin/recibos")
+
+@app.route("/admin/backup")
+def admin_backup():
+    if not session.get("admin"): return redirect("/admin")
+    import os
+    from flask import send_file
+    from datetime import datetime
+    db_path = globals().get("DB", "liga.db")
+    if not os.path.exists(db_path):
+        return "No hay base de datos", 404
+    nombre = f"backup_liga_{datetime.now().strftime('%Y%m%d_%H%M')}.db"
+    return send_file(db_path, as_attachment=True, download_name=nombre)
+
+@app.route("/admin/restore", methods=["GET","POST"])
+def admin_restore():
+    if not session.get("admin"): return redirect("/admin")
+    import os, sqlite3
+    if request.method == "POST":
+        f = request.files.get("archivo")
+        if not f or not f.filename:
+            return ESTILO + "<div class='card'><h2>No elegiste archivo</h2><a href='/admin/panel'>Volver</a></div>"
+        db_path = globals().get("DB", "liga.db")
+        try:
+            import shutil
+            shutil.copy(db_path, db_path + ".antes_de_restore")
+        except: pass
+        f.save(db_path)
+        try:
+            con = sqlite3.connect(db_path)
+            con.execute("SELECT name FROM sqlite_master LIMIT 1").fetchone()
+            con.close()
+        except Exception as e:
+            return ESTILO + f"<div class='card'><h2>Archivo no valido</h2><p>{e}</p><a href='/admin/panel'>Volver</a></div>"
+        return ESTILO + "<div class='card'><h2>Backup restaurado!</h2><p>Se guardo copia anterior como liga.db.antes_de_restore</p><a href='/admin/panel'>Volver a Admin</a></div>"
+    return ESTILO + """<div class='card' style='max-width:600px'><h2>Restaurar Backup</h2>
+    <p style='color:#d32f2f'><b>CUIDADO:</b> Esto pisa TODA la base actual. Primero hace Descargar Backup.</p>
+    <form method='post' enctype='multipart/form-data' style='display:flex;flex-direction:column;gap:12px'>
+    <input type='file' name='archivo' accept='.db,.sqlite,.sqlite3' required style='padding:12px;border:1px dashed #ccc;border-radius:8px'>
+    <button style='background:#d32f2f'>RESTAURAR BACKUP</button>
+    </form><p><a href='/admin/panel'>Cancelar</a></p></div>"""
+
 def admin_recibos():
     if not session.get("admin"): return redirect("/admin")
     db = get_db()
@@ -1015,6 +1056,10 @@ def admin_panel():
     html += "<a href='/admin/niveles'><button style='background:#607d8b'>NIVEL</button></a>"
     html += "<a href='/admin/importar'><button style='background:#ff5722'>IMPORTAR EXCEL 9000</button></a>"
     html += "<a href='/admin/tutores'><button style='background:#e91e63'>TUTORES - PAPAS / VER JUGADORES</button></a>"
+    html += "<div style='display:flex;gap:8px;justify-content:center;flex-wrap:wrap;margin:10px 0'>"
+    html += "<a href='/admin/backup' style='background:#1976d2;color:white;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold'>⬇️ DESCARGAR BACKUP</a>"
+    html += "<a href='/admin/restore' style='background:#d32f2f;color:white;padding:12px 18px;border-radius:8px;text-decoration:none;font-weight:bold'>📤 SUBIR BACKUP</a>"
+    html += "</div>"
     html += "<a href='/admin/recibos'><button style='background:#0a4a2b'>🧾 VER RECIBOS EMITIDOS</button></a>"
     html += "<a href='/admin/limpiar'><button class='btn-danger'>LIMPIAR DATOS DE PRUEBA</button></a>"
     html += "<p class='small center'>Limpiar borra todas las cuentas y deja el panel en cero. Guardado en SQLite.</p>"
