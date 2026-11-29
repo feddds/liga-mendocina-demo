@@ -731,6 +731,14 @@ def descargar_recibo_total():
 
 @app.route("/admin/recibos")
 def admin_recibos():
+    # Auto-crear tabla si no existe (fix Render)
+    try:
+        _con = sqlite3.connect(DB_PATH if 'DB_PATH' in globals() else 'liga.db')
+        _cur = _con.cursor()
+        _cur.execute("CREATE TABLE IF NOT EXISTS recibos (id INTEGER PRIMARY KEY AUTOINCREMENT, numero TEXT, email TEXT, dni_jugador TEXT, nombre_jugador TEXT, club TEXT, concepto TEXT, monto REAL, fecha TEXT, detalle TEXT)")
+        _con.commit(); _con.close()
+    except Exception as e:
+        print('Error creando recibos:', e)
     if not session.get("admin"): return redirect("/admin")
     # Solo admin: si tenes una funcion is_admin usala, sino el que loguea como admin
     db = get_db()
