@@ -735,53 +735,69 @@ def admin_recibos():
     from flask import request
     q = (request.args.get("q","") or "").strip().lower()
 
-    # 1. Leer pagos reales (aca estan los de Aaron, incluso los viejos)
+    # CARGOS: merge fijo (121) + DB. El fijo tiene los montos reales.
+    CARGOS_MAP = {}
+    try:
+        # 1. Fijos del codigo
+        if 'CARGOS' in globals():
+            for c in CARGOS:
+                CARGOS_MAP[c["id"]] = c
+                CARGOS_MAP[str(c["id"])] = c
+                CARGOS_MAP[str(c["nombre"]).upper()] = c
+        # 2. DB (si tiene monto > 0, pisa al fijo, si no, queda el fijo)
+        for c in get_cargos_pago():
+            if float(c.get("monto", 0) or 0) > 0:
+                CARGOS_MAP[c["id"]] = c
+                CARGOS_MAP[str(c["id"])] = c
+                CARGOS_MAP[str(c["nombre"]).upper()] = c
+            else:
+                # Si DB tiene monto 0, no pisar el fijo
+                if c["id"] not in CARGOS_MAP:
+                    CARGOS_MAP[c["id"]] = c
+                    CARGOS_MAP[str(c["id"])] = c
+    except Exception as e:
+        print("Error cargos admin_recibos:", e)
+
+    # Usuarios: SIN columna nombre, porque init_db no la crea
+    try:
+        usuarios_map = {r[0]: r for r in db.execute("SELECT email, dni_jugador FROM usuarios").fetchall()}
+    except Exception as e:
+        print("Error usuarios:", e)
+        usuarios_map = {}
+
     try:
         pagos_rows = db.execute("SELECT email, cargo_id FROM pagos ORDER BY email").fetchall()
     except Exception as e:
-        return ESTILO + f"<div class='card'><h2>Recibos emitidos</h2><p>Error leyendo pagos: {e}</p><p><a href='/admin/panel'>Volver</a></p></div>"
+        return ESTILO + f"<div class='card'><h2>Recibos</h2><p>Error pagos: {e}</p><a href='/admin/panel'>Volver</a></div>"
 
-    # 2. Mapas para nombres / montos
-    try:
-        CARGOS = {c["id"]: c for c in get_cargos_pago()}
-    except:
-        CARGOS = {1: {"nombre": "INSCRIPCION", "monto": 45000}, 2: {"nombre": "PASE", "monto": 90000}}
-    try:
-        usuarios_map = {r[0]: r for r in db.execute("SELECT email, dni_jugador, nombre FROM usuarios").fetchall()}
-    except:
-        usuarios_map = {}
-
-    # 3. Armar 1 fila por pago (1 recibo por pago)
     filas = []
-    for idx, pr in enumerate(pagos_rows, start=1):
+    for pr in pagos_rows:
         email = pr[0]
         cargo_id = pr[1]
-        cargo = CARGOS.get(cargo_id, {"nombre": f"Cargo {cargo_id}", "monto": 0})
+        cargo = CARGOS_MAP.get(cargo_id) or CARGOS_MAP.get(str(cargo_id)) or CARGOS_MAP.get(str(cargo_id).upper())
+        if not cargo:
+            continue
         u = usuarios_map.get(email)
-        dni = u[1] if u else ""
-        nombre_db = u[2] if u and len(u) > 2 else ""
-        # Nombre y club desde JUGADORES si existe
-        jug = JUGADORES.get(dni, {}) if 'JUGADORES' in globals() else {}
-        jugador = jug.get("nombre") or nombre_db or email
+        dni = str(u[1] or "") if u else ""
+        jug = JUGADORES.get(dni, {}) if 'JUGADORES' in globals() and dni else {}
+        jugador = jug.get("nombre") or email
         club = jug.get("club", "") or ""
-        numero = f"{idx:06d}"
-        filas.append((numero, "29/11/2026", jugador, dni, club, cargo["nombre"], cargo["monto"], "PAGADO", email))
+        filas.append((f"{len(filas)+1:06d}", "29/11/2026", jugador, dni, club, cargo["nombre"], cargo.get("monto", 0), "PAGADO", email))
 
-    # 4. Filtro busqueda
     if q:
         filas = [r for r in filas if q in str(r[0]).lower() or q in str(r[2]).lower() or q in str(r[3]).lower() or q in str(r[4]).lower()]
 
-    total_recaudado = sum(float(r[6] or 0) for r in filas)
+    total = sum(float(r[6] or 0) for r in filas)
     html = ESTILO + "<div class='card' style='max-width:1100px'><h2>🧾 Recibos emitidos</h2>"
-    html += f"<p>Total recibos: <b>{len(filas)}</b> | Total recaudado: <b>${total_recaudado:,.0f}</b></p>"
-    html += "<form method='get' style='display:flex;gap:8px;margin:12px 0'><input name='q' value='"+q+"' placeholder='Buscar por N° recibo, jugador, DNI o club...' style='flex:1;padding:10px;border:1px solid #ddd;border-radius:8px'><button style='width:auto;padding:10px 18px'>BUSCAR</button> <a href='/admin/recibos'><button type='button' style='width:auto;padding:10px 18px;background:#666'>LIMPIAR</button></a></form>"
+    html += f"<p>Total recibos: <b>{len(filas)}</b> | Total recaudado: <b>${total:,.0f}</b></p>"
+    html += "<form method='get' style='display:flex;gap:8px;margin:12px 0'><input name='q' value='"+q+"' placeholder='Buscar por N° recibo, jugador, DNI o club...' style='flex:1;padding:10px;border:1px solid #ddd;border-radius:8px'><button style='width:auto;padding:10px 18px'>BUSCAR</button></form>"
     html += "<p><a href='/admin/panel'>Volver a Admin</a></p><div style='overflow-x:auto'>"
     html += "<table style='width:100%;border-collapse:collapse;font-size:14px'><tr style='background:#0a4a2b;color:white'><th style='padding:10px;text-align:left'>N°</th><th style='padding:10px;text-align:left'>Fecha</th><th style='padding:10px;text-align:left'>Jugador</th><th style='padding:10px;text-align:left'>DNI</th><th style='padding:10px;text-align:left'>Club</th><th style='padding:10px;text-align:left'>Detalle</th><th style='padding:10px'>Total</th><th style='padding:10px'>Estado</th></tr>"
     for r in filas:
-        numero, fecha, jugador, dni, club, detalle, total, estado, email = r
-        html += f"<tr style='border-bottom:1px solid #eee'><td style='padding:10px'><b>{numero}</b></td><td style='padding:10px'>{fecha}</td><td style='padding:10px'>{jugador}</td><td style='padding:10px'>{dni}</td><td style='padding:10px'>{club}</td><td style='padding:10px;font-size:12px'>{detalle}</td><td style='padding:10px;text-align:right'><b>${float(total or 0):,.0f}</b></td><td style='padding:10px'>{estado}</td></tr>"
+        numero, fecha, jugador, dni, club, detalle, monto, estado, email = r
+        html += f"<tr style='border-bottom:1px solid #eee'><td style='padding:10px'><b>{numero}</b></td><td style='padding:10px'>{fecha}</td><td style='padding:10px'>{jugador}</td><td style='padding:10px'>{dni}</td><td style='padding:10px'>{club}</td><td style='padding:10px;font-size:12px'>{detalle}</td><td style='padding:10px;text-align:right'><b>${float(monto or 0):,.0f}</b></td><td style='padding:10px'>{estado}</td></tr>"
     if not filas:
-        html += "<tr><td colspan='8' style='padding:20px;text-align:center'>Sin recibos para ese filtro.</td></tr>"
+        html += "<tr><td colspan='8' style='padding:20px;text-align:center'>Sin recibos.</td></tr>"
     html += "</table></div></div>"
     return html
 
