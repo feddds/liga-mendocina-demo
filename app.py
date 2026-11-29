@@ -1516,6 +1516,7 @@ def club_cambiar_clave():
 def club_pagos():
     db = get_db()
     ensure_cargos_schema(db)
+    ver = request.args.get("ver", "pagaron")  # pagaron | todos
     club = session.get("club")
     if not club:
         return redirect("/login")
@@ -1564,6 +1565,8 @@ def club_pagos():
             return (c["concepto"] or c["nombre"]) if c else ("Cargo #" + str(x["cargo_id"] or ""))
         total = sum([monto_pago(x) for x in pagos]) if pagos else 0
         total_pagado += total
+        if ver != "todos" and not pagos:
+            continue
         if pagos:
             detalle = ""
             for x in pagos:
@@ -1572,9 +1575,15 @@ def club_pagos():
             detalle = "<i>Sin pagos registrados</i>"
         filas += "<tr><td>" + nom + "<br><small>DNI " + dni + "</small></td><td>" + detalle + "</td><td style='text-align:right;font-weight:bold'>$ " + format(total, ",.0f") + "</td></tr>"
     if not filas:
-        filas = "<tr><td colspan=3 style='text-align:center'>Sin jugadores</td></tr>"
+        if ver != "todos":
+            filas = "<tr><td colspan=3 style='text-align:center'>Aún no hay pagos registrados en este club.<br><small>Cuando un papá/mamá pague, va a aparecer acá.</small></td></tr>"
+        else:
+            filas = "<tr><td colspan=3 style='text-align:center'>Sin jugadores</td></tr>"
     html = ESTILO + "<div class='card'><h2 style='text-align:center'>Pagos - " + s(club) + "</h2>"
     html += "<h3>Cargos definidos por Admin</h3><table><tr><th>Concepto</th><th>Categoria</th><th>Monto</th></tr>" + cargos_html + "</table>"
+    btn_pagaron = "<a href='/club/pagos?ver=pagaron'><button style='background:#1a7a3a' >Solo los que pagaron</button></a> " if ver != "pagaron" else "<button style='background:#1a7a3a;opacity:0.6' disabled>Solo los que pagaron ✓</button> "
+    btn_todos = "<a href='/club/pagos?ver=todos'><button>Ver todos (incluye $0)</button></a>" if ver != "todos" else "<button disabled>Ver todos ✓</button>"
+    html += "<div style='text-align:center;margin:10px 0'>" + btn_pagaron + btn_todos + "</div>"
     html += "<h3>Pagos realizados por papa/mama</h3><table><tr><th>Jugador</th><th>Detalle pagos</th><th>Total Pagado</th></tr>" + filas + "</table>"
     html += "<p style='text-align:center'>Total pagado del club: <b>$ " + format(total_pagado, ",.0f") + "</b></p>"
     html += "<br><div style='text-align:center'><a href='/club/panel'><button>Volver al Panel</button></a></div></div>"
