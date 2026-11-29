@@ -1523,7 +1523,7 @@ def club_pagos():
     db.execute("CREATE TABLE IF NOT EXISTS pagos (id INTEGER PRIMARY KEY AUTOINCREMENT, dni TEXT, club TEXT, monto REAL, fecha TEXT DEFAULT CURRENT_TIMESTAMP, concepto TEXT, pagado_por TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS cargos (id INTEGER PRIMARY KEY AUTOINCREMENT, concepto TEXT, monto REAL, categoria TEXT)")
     db.commit()
-    cargos = db.execute("SELECT * FROM cargos ORDER BY rowid").fetchall()
+    cargos = db.execute("SELECT rowid as id, * FROM cargos ORDER BY rowid").fetchall()
     cargos_html = ""
     for c in cargos:
         cargos_html += "<tr><td>" + s(c["concepto"]) + "</td><td>" + s(c["categoria"]) + "</td><td style='text-align:right'>$ " + format(c["monto"] or 0, ",.0f") + "</td></tr>"
@@ -1551,7 +1551,7 @@ def club_pagos():
         if not pagos:
             pagos = db.execute("SELECT * FROM pagos WHERE dni=? ORDER BY fecha DESC", (dni,)).fetchall()
         # Mapa cargo_id -> (concepto, monto) para calcular total
-        cargos_map = {c["id"]: c for c in db.execute("SELECT * FROM cargos").fetchall()}
+        cargos_map = {c["id"]: c for c in db.execute("SELECT rowid as id, * FROM cargos").fetchall()}
         def monto_pago(x):
             if x["monto"]:
                 return x["monto"]
