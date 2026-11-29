@@ -1565,11 +1565,14 @@ def club_pagos():
             return (c["concepto"] or c["nombre"]) if c else ("Cargo #" + str(x["cargo_id"] or ""))
         total = sum([monto_pago(x) for x in pagos]) if pagos else 0
         total_pagado += total
-        if ver != "todos" and not pagos:
+        pagos_reales = [x for x in pagos if (monto_pago(x) or 0) > 0]
+        if ver != "todos" and not pagos_reales:
             continue
         if pagos:
             detalle = ""
             for x in pagos:
+                if (monto_pago(x) or 0) == 0:
+                    continue
                 detalle += s(x["fecha"])[:10] + " - " + s(concepto_pago(x)) + " - $ " + format(monto_pago(x), ",.0f") + " (" + s(x["pagado_por"] or "papa/mama") + ")<br>"
         else:
             detalle = "<i>Sin pagos registrados</i>"
