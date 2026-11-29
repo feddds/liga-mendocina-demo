@@ -201,8 +201,7 @@ def init_db():
     db.commit(); db.close()
 
 def get_usuario(email):
-    email = session.get("email")
-    if not email: return redirect("/login")
+    if not email: return None
     db = get_db()
     row = db.execute("SELECT * FROM usuarios WHERE email=?", (email,)).fetchone()
     if not row: return None
@@ -620,7 +619,7 @@ def login():
             session["club"] = row_club["club"]
             return redirect("/club/panel")
         u = get_usuario(email)
-        if u and u["password"] == clave:
+        if u and isinstance(u, dict) and u.get("password") == clave:
             session["email"] = email
             return redirect("/panel")
         return render_template_string(ESTILO + "<div class='card center'><h2>Datos incorrectos</h2><a href='/login'><button class='btn-sec'>Reintentar</button></a></div>")
