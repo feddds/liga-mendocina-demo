@@ -674,7 +674,8 @@ def panel():
 
 @app.route("/pagar/<int:cid>")
 def pagar(cid):
-    if not session.get("admin"): return redirect("/admin")
+    email = session.get("email")
+    if not email: return redirect("/login")
     agregar_pago(email, cid)
     u = get_usuario(email)
     _cargo_pagado = [c for c in get_cargos_pago() if c["id"] == cid]
@@ -687,7 +688,8 @@ def pagar(cid):
 
 @app.route("/pagar_todo")
 def pagar_todo():
-    if not session.get("admin"): return redirect("/admin")
+    email = session.get("email")
+    if not email: return redirect("/login")
     pagar_todo_db(email)
     u = get_usuario(email)
     jug = JUGADORES[u["dni_jugador"]]
