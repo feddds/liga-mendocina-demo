@@ -271,18 +271,40 @@ def migrar_cargos_viejos():
     except Exception as e:
         print("migrar cargos:", e)
 
+
+def ensure_cargos_schema(db):
+    try:
+        cols = [r[1] for r in db.execute("PRAGMA table_info(cargos)").fetchall()]
+        if "nombre" not in cols:
+            db.execute("ALTER TABLE cargos ADD COLUMN nombre TEXT")
+        if "monto" not in cols:
+            db.execute("ALTER TABLE cargos ADD COLUMN monto REAL DEFAULT 0")
+        if "concepto" not in cols:
+            db.execute("ALTER TABLE cargos ADD COLUMN concepto TEXT")
+        if "categoria" not in cols:
+            db.execute("ALTER TABLE cargos ADD COLUMN categoria TEXT DEFAULT 'Liga'")
+        # Si concepto esta vacio, copiar nombre
+        db.execute("UPDATE cargos SET concepto = nombre WHERE concepto IS NULL OR concepto = ''")
+        db.execute("UPDATE cargos SET categoria = 'Liga' WHERE categoria IS NULL OR categoria = ''")
+        db.commit()
+    except Exception as e:
+        print("ensure_cargos_schema:", e)
+
 def get_cargos_pago():
     migrar_cargos_viejos()
     db = get_db()
+    ensure_cargos_schema(db)
     rows = db.execute("SELECT rowid as id, nombre, monto FROM cargos ORDER BY rowid").fetchall()
     return [{"id": r[0], "nombre": r[1], "monto": r[2]} for r in rows]
 
 def get_cargos():
     db = get_db()
+    ensure_cargos_schema(db)
     return db.execute("SELECT nombre, monto FROM cargos ORDER BY rowid").fetchall()
 
 def agregar_cargo_db(nombre, monto):
     db = get_db()
+    ensure_cargos_schema(db)
     db.execute("INSERT OR REPLACE INTO cargos (nombre, concepto, monto) VALUES (?, ?, ?)", (nombre, nombre, monto))
     db.commit()
 
@@ -1293,6 +1315,7 @@ def admin_cargos():
 def admin_editar_cargo(nombre):
     if not session.get("admin"): return redirect("/admin")
     db = get_db()
+    ensure_cargos_schema(db)
     row = db.execute("SELECT monto FROM cargos WHERE nombre=?", (nombre,)).fetchone()
     monto_actual = row[0] if row else 0
     if request.method == "POST":
