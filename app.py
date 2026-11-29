@@ -272,7 +272,38 @@ def migrar_cargos_viejos():
         print("migrar cargos:", e)
 
 
+
+# --- Esquema esperado (el bueno, el de tu PC) ---
+ESQUEMA_ESPERADO = {
+    "pagos": [("id","INTEGER PRIMARY KEY AUTOINCREMENT"),("dni","TEXT"),("club","TEXT"),("monto","REAL"),("fecha","TEXT DEFAULT CURRENT_TIMESTAMP"),("concepto","TEXT"),("pagado_por","TEXT"),("cargo_id","INTEGER"),("email","TEXT"),("nombre","TEXT")],
+    "jugadores": [("dni","TEXT"),("nombre","TEXT"),("club","TEXT"),("categoria","TEXT"),("torneo","TEXT"),("temporada","TEXT"),("tipo","TEXT"),("nivel","TEXT DEFAULT 'Aficionado'"),("fecha_nac","TEXT"),("estado","TEXT DEFAULT 'ACTIVO'"),("email","TEXT"),("telefono","TEXT"),("celular","TEXT"),("direccion","TEXT"),("nacimiento","TEXT"),("sexo","TEXT"),("padre","TEXT"),("madre","TEXT"),("tutor","TEXT"),("contacto","TEXT"),("observaciones","TEXT"),("habilitado","TEXT"),("pago","TEXT"),("pagado","TEXT"),("debe","TEXT"),("saldo","TEXT"),("apellido","TEXT")],
+    "cargos": [("nombre","TEXT"),("monto","REAL DEFAULT 0"),("concepto","TEXT"),("categoria","TEXT DEFAULT 'Liga'")],
+}
+def ensure_all_schema(db):
+    try:
+        for tabla, cols in ESQUEMA_ESPERADO.items():
+            existe = db.execute("SELECT name FROM sqlite_master WHERE type='table' AND name=?", (tabla,)).fetchone()
+            if not existe:
+                defs = ", ".join(f"{n} {ty}" for n, ty in cols)
+                db.execute(f"CREATE TABLE IF NOT EXISTS {tabla} ({defs})")
+                continue
+            actuales = [r[1] for r in db.execute(f"PRAGMA table_info({tabla})").fetchall()]
+            for nombre_col, tipo_col in cols:
+                if nombre_col not in actuales:
+                    # id no se puede agregar si es PK, lo saltamos
+                    if nombre_col == "id":
+                        continue
+                    try:
+                        db.execute(f"ALTER TABLE {tabla} ADD COLUMN {nombre_col} {tipo_col}")
+                        print(f"ensure_all: agregada {tabla}.{nombre_col}")
+                    except Exception as e:
+                        print(f"ensure_all {tabla}.{nombre_col}:", e)
+        db.commit()
+    except Exception as e:
+        print("ensure_all_schema:", e)
+
 def ensure_cargos_schema(db):
+    ensure_all_schema(db)
     try:
         cols = [r[1] for r in db.execute("PRAGMA table_info(cargos)").fetchall()]
         if "nombre" not in cols:
@@ -1482,6 +1513,8 @@ def club_cambiar_clave():
 
 @app.route("/club/pagos")
 def club_pagos():
+    db = get_db()
+    ensure_cargos_schema(db)
     club = session.get("club")
     if not club:
         return redirect("/login")
@@ -1554,7 +1587,6 @@ def logout():
 
 # --- V2.9 - ABM Torneos, Temporadas, Tipos, Niveles + Importar Excel ---
 def _lista(tabla):
-    db = get_db()
     return [r[0] for r in db.execute(f"SELECT nombre FROM {tabla} ORDER BY nombre")]
 
 @app.route("/admin/torneos", methods=["GET","POST"])
