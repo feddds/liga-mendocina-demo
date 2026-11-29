@@ -201,6 +201,8 @@ def init_db():
     db.commit(); db.close()
 
 def get_usuario(email):
+    email = session.get("email")
+    if not email: return redirect("/login")
     db = get_db()
     row = db.execute("SELECT * FROM usuarios WHERE email=?", (email,)).fetchone()
     if not row: return None
@@ -703,7 +705,9 @@ def pagar_todo():
 
 @app.route("/descargar_recibo/<int:cid>")
 def descargar_recibo(cid):
-    if not session.get("admin"): return redirect("/admin")
+
+    email = session.get("email")
+    if not email: return redirect("/login")
     u = get_usuario(email)
     if not u or cid not in u["pagos"]: return redirect("/panel")
     jug = JUGADORES[u["dni_jugador"]]
@@ -714,7 +718,9 @@ def descargar_recibo(cid):
 
 @app.route("/descargar_recibo_total")
 def descargar_recibo_total():
-    if not session.get("admin"): return redirect("/admin")
+
+    email = session.get("email")
+    if not email: return redirect("/login")
     u = get_usuario(email)
     jug = JUGADORES[u["dni_jugador"]]
     total_pagado = sum(c["monto"] for c in get_cargos_pago() if c["id"] in u["pagos"])
