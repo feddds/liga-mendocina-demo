@@ -631,7 +631,8 @@ def login():
 
 @app.route("/panel")
 def panel():
-    if not session.get("admin"): return redirect("/admin")
+    email = session.get("email")
+    if not email: return redirect("/login")
     u = get_usuario(email)
     if not u: return redirect("/login")
     jug = JUGADORES[u["dni_jugador"]]
