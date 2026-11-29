@@ -9,6 +9,66 @@ def s(x):
     return '' if x is None else str(x)
 
 app = Flask(__name__)
+
+ESTILO = """
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+body{font-family:Arial,sans-serif;background:#eef2f0;padding:76px 16px 16px;margin:0}
+.card{background:white;max-width:780px;margin:12px auto;padding:24px;border-radius:16px;box-shadow:0 4px 20px rgba(0,0,0,.08)}
+.logo{width:auto;max-width:260px;height:auto;display:block;margin:0 auto 8px;border-radius:12px}
+.logo-mini{width:auto;max-width:180px;height:auto;display:block;margin:0 auto 6px;border-radius:10px}
+h1{color:#0a4a2b;text-align:center;font-size:26px} h2{color:#0a4a2b;font-size:22px}
+input{width:100%;padding:14px;margin:8px 0 14px;border:1.5px solid #ddd;border-radius:10px;font-size:16px}
+button{background:#00a650;color:white;border:none;padding:15px;width:100%;border-radius:10px;font-size:16px;cursor:pointer;font-weight:700;margin-top:6px}
+.btn-mp{background:#009ee3} .btn-admin{background:#222} .btn-excel{background:#1d6f42} .btn-sec{background:#eee;color:#222} .btn-danger{background:#dc3545}
+.cargo{display:flex;justify-content:space-between;padding:14px 4px;border-bottom:1px solid #eee}
+.pagado{color:#0a7a2b;font-weight:700}
+.badge{padding:8px 14px;border-radius:20px;font-weight:700;display:inline-block;font-size:14px}
+.habilitado{background:#d4edda;color:#155724} .pendiente-bg{background:#f8d7da;color:#721c24}
+a{color:#009ee3;text-decoration:none} .center{text-align:center} .small{font-size:13px;color:#666}
+table{width:100%;border-collapse:collapse;margin-top:15px}
+th,td{padding:10px;border-bottom:1px solid #eee;text-align:left;font-size:14px}
+th{background:#0a4a2b;color:white}
+.kpi{display:flex;gap:10px;margin:15px 0} .kpi div{flex:1;background:#f8f9fa;padding:15px;border-radius:12px;text-align:center} .kpi b{font-size:22px;display:block}
+.topbar{display:flex;justify-content:space-between;align-items:center}
+
+/* --- NAVBAR LIGA --- */
+.navbar{position:fixed;top:0;left:0;right:0;z-index:1000;background:#0a4a2b;box-shadow:0 2px 12px rgba(0,0,0,.25);padding:0 16px}
+.navbar-inner{max-width:900px;margin:0 auto;display:flex;align-items:center;gap:14px;height:60px}
+.navbar-brand{display:flex;align-items:center;gap:10px;color:white;text-decoration:none}
+.navbar-brand img{width:auto;height:36px;object-fit:contain;border-radius:6px;background:white;padding:3px 8px;max-width:150px}
+.navbar-brand b{font-size:15px;line-height:1.1;display:block}
+.navbar-brand span{font-size:11px;opacity:.85;font-weight:400;display:block}
+.navbar-links{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
+.navbar-links a{color:white;padding:8px 12px;border-radius:8px;font-size:14px;font-weight:700;white-space:nowrap}
+.navbar-links a:hover{background:rgba(255,255,255,.15)}
+.navbar-links a.btn-nav-salir{background:#dc3545}
+.navbar-links a.btn-nav-ingresar{background:#00a650}
+@media(max-width:640px){.navbar-brand span{display:none}.navbar-brand b{font-size:13px}.navbar-links a{padding:7px 8px;font-size:12px}body{padding:68px 10px 10px}}
+
+/* PARCHE CAT - alinear botones */
+.nav-links, .top-nav { display: flex !important; align-items: center !important; gap: 8px !important; }
+.nav-links a, .top-nav a { display: inline-flex !important; align-items: center !important; justify-content: center !important; line-height: 1 !important; padding: 8px 14px !important; margin: 0 !important; box-sizing: border-box; }
+.export-row, .botones-exportar { display: flex !important; gap: 10px !important; width: 100% !important; }
+.export-row a, .botones-exportar a { flex: 0 0 auto !important; display: flex !important; align-items: center !important; justify-content: center !important; text-align: center !important; padding: 12px 8px !important; margin: 0 !important; box-sizing: border-box; white-space: nowrap; }
+
+
+/* PARCHE CAT CENTRAR - 3 botones EXPORTAR al centro */
+.export-row, .botones-exportar { display: flex !important; justify-content: center !important; align-items: center !important; gap: 10px !important; width: 100% !important; flex-wrap: wrap !important; }
+.export-row a, .botones-exportar a { flex: 0 0 auto !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
+
+</style>
+<nav class="navbar"><div class="navbar-inner">
+<a class="navbar-brand" href="/"><img src="/logo.png"><span><b>LiMen</b><span>Autogestión de Jugadores - LiMen</span></span></a>
+<div class="navbar-links">
+<a href="/">Inicio</a>
+<a href="/registro">Crear Cuenta</a>
+<a href="/login" class="btn-nav-ingresar">Ingresar</a>
+<a href="/admin">Admin</a>
+<a href="/logout" class="btn-nav-salir">Salir</a>
+</div></div></nav>
+
+"""
 app.secret_key = "liga-mendocina-demo-123"
 import os
 DATA_DIR = "/data" if os.path.exists("/data") else "."
@@ -49,7 +109,6 @@ ADMIN_USER = "admin@liga.com"
 ADMIN_PASS = "admin123"
 
 JUGADORES = {
-    "50035043": {"nombre": "CARLOS GABRIEL CHAVEZ", "club": "LUJAN SPORT CLUB", "categoria": "U-16", "torneo": "COPA PLATA 7MA"},
     "50812892": {"nombre": "BENJAMIN CASTRO CAMPOS", "club": "LUJAN SPORT CLUB", "categoria": "U-15", "torneo": "COPA PLATA 8VA"},
     "51469824": {"nombre": "MATIAS SEBASTIAN GONZALEZ", "club": "LUJAN SPORT CLUB", "categoria": "U-15", "torneo": "COPA PLATA 8VA"},
     "50953809": {"nombre": "LAUTARO SALCEDO", "club": "LUJAN SPORT CLUB", "categoria": "U-15", "torneo": "COPA PLATA 8VA"},
@@ -163,7 +222,7 @@ def agregar_pago(email, cid):
 
 def pagar_todo_db(email):
     db = get_db()
-    for c in get_cargos_pago():
+    for c in [x for x in get_cargos_pago() if x['id'] in u['pagos']]: # SOLO PAGADOS
         db.execute("INSERT OR IGNORE INTO pagos (email, cargo_id) VALUES (?,?)", (email, c["id"]))
     db.commit()
 
@@ -315,6 +374,18 @@ def ensure_cargos_schema(db):
             db.execute("ALTER TABLE cargos ADD COLUMN concepto TEXT")
         if "categoria" not in cols:
             db.execute("ALTER TABLE cargos ADD COLUMN categoria TEXT DEFAULT 'Liga'")
+        if "estado" not in cols:
+            db.execute("ALTER TABLE cargos ADD COLUMN estado TEXT DEFAULT 'VIGENTE'")
+        if "tipo" not in cols:
+            db.execute("ALTER TABLE cargos ADD COLUMN tipo TEXT DEFAULT 'OBLIGATORIO'")
+        if "fecha_creacion" not in cols:
+            db.execute("ALTER TABLE cargos ADD COLUMN fecha_creacion TEXT")
+        if "fecha_baja" not in cols:
+            db.execute("ALTER TABLE cargos ADD COLUMN fecha_baja TEXT")
+        if "motivo_baja" not in cols:
+            db.execute("ALTER TABLE cargos ADD COLUMN motivo_baja TEXT")
+        db.execute("UPDATE cargos SET estado='VIGENTE' WHERE estado IS NULL OR estado=''")
+        db.execute("UPDATE cargos SET tipo=CASE WHEN UPPER(nombre) LIKE '%PASE%' THEN 'OPCIONAL' ELSE 'OBLIGATORIO' END WHERE tipo IS NULL OR tipo=''")
         # Si concepto esta vacio, copiar nombre
         db.execute("UPDATE cargos SET concepto = nombre WHERE concepto IS NULL OR concepto = ''")
         db.execute("UPDATE cargos SET categoria = 'Liga' WHERE categoria IS NULL OR categoria = ''")
@@ -326,23 +397,33 @@ def get_cargos_pago():
     migrar_cargos_viejos()
     db = get_db()
     ensure_cargos_schema(db)
-    rows = db.execute("SELECT rowid as id, nombre, monto FROM cargos ORDER BY rowid").fetchall()
-    return [{"id": r[0], "nombre": r[1], "monto": r[2]} for r in rows]
+    rows = db.execute("SELECT rowid as id, nombre, monto, COALESCE(tipo,'OBLIGATORIO') FROM cargos WHERE COALESCE(estado,'VIGENTE')='VIGENTE' ORDER BY rowid").fetchall()
+    return [{"id": r[0], "nombre": r[1], "monto": r[2], "tipo": r[3]} for r in rows]
 
 def get_cargos():
     db = get_db()
     ensure_cargos_schema(db)
-    return db.execute("SELECT nombre, monto FROM cargos ORDER BY rowid").fetchall()
+    return db.execute("SELECT nombre, monto, COALESCE(estado,'VIGENTE'), COALESCE(tipo,'OBLIGATORIO'), COALESCE(fecha_creacion,''), COALESCE(fecha_baja,''), COALESCE(motivo_baja,'') FROM cargos ORDER BY rowid").fetchall()
 
 def agregar_cargo_db(nombre, monto):
     db = get_db()
     ensure_cargos_schema(db)
-    db.execute("INSERT OR REPLACE INTO cargos (nombre, concepto, monto) VALUES (?, ?, ?)", (nombre, nombre, monto))
+    from datetime import datetime
+    hoy = datetime.now().strftime("%d/%m/%Y %H:%M")
+    tipo = 'OPCIONAL' if 'PASE' in nombre.upper() else 'OBLIGATORIO'
+    # Si ya existe VIGENTE con ese nombre, no pisar, avisar
+    ex = db.execute("SELECT rowid FROM cargos WHERE nombre=? AND COALESCE(estado,'VIGENTE')='VIGENTE'", (nombre,)).fetchone()
+    if ex:
+        raise ValueError("Ya existe un cargo VIGENTE con ese nombre. Dal de baja primero y crea uno nuevo.")
+    db.execute("INSERT INTO cargos (nombre, concepto, monto, categoria, estado, tipo, fecha_creacion) VALUES (?, ?, ?, 'Liga', 'VIGENTE', ?, ?)", (nombre, nombre, monto, tipo, hoy))
     db.commit()
 
-def borrar_cargo_db(nombre):
+def borrar_cargo_db(nombre, motivo=""):
     db = get_db()
-    db.execute("DELETE FROM cargos WHERE nombre=?", (nombre,))
+    ensure_cargos_schema(db)
+    from datetime import datetime
+    hoy = datetime.now().strftime("%d/%m/%Y %H:%M")
+    db.execute("UPDATE cargos SET estado='DADO DE BAJA', fecha_baja=?, motivo_baja=? WHERE nombre=? AND COALESCE(estado,'VIGENTE')='VIGENTE'", (hoy, motivo, nombre))
     db.commit()
 
 def limpiar_datos_prueba():
@@ -379,101 +460,110 @@ def enviar_email(destinatario, asunto, texto, pdf_bytes=None, pdf_nombre="recibo
     threading.Thread(target=_enviar_email_real, args=(destinatario, asunto, texto, pdf_bytes, pdf_nombre), daemon=True).start()
     return True
 
-def generar_pdf_recibo(nombre_jugador, dni, club, total):
+
+def formatear_pesos(v):
+    try:
+        n = float(v or 0)
+        # 90000 -> $90.000  |  90500.5 -> $90.501
+        s = f"{n:,.0f}" if n == int(n) else f"{n:,.2f}"
+        return "$" + s.replace(",", ".")
+    except:
+        return f"${v}"
+
+def reservar_numero_recibo(nombre_jugador, dni, club, total, detalle=None):
+    # Busca tu base .db
+    import glob, sqlite3, json
+    from datetime import datetime
+    dbs = glob.glob("*.db") + glob.glob("*.sqlite") + glob.glob("*.sqlite3")
+    db_file = dbs[0] if dbs else "liga.db"
+    con = sqlite3.connect(db_file)
+    con.execute('''CREATE TABLE IF NOT EXISTS recibos (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        numero TEXT, fecha TEXT, jugador TEXT, dni TEXT, club TEXT, total REAL, detalle TEXT,
+        tipo_comprobante TEXT, punto_venta INTEGER, cae TEXT, cae_vencimiento TEXT, qr_url TEXT, estado TEXT DEFAULT 'INTERNO'
+    )''')
+    fecha = datetime.now().strftime("%d/%m/%Y %H:%M")
+    det_txt = json.dumps(detalle, default=str, ensure_ascii=False) if detalle else ""
+    cur = con.execute("INSERT INTO recibos (fecha, jugador, dni, club, total, detalle, estado) VALUES (?,?,?,?,?,?, 'INTERNO')",
+                      (fecha, nombre_jugador, dni, club, total, det_txt))
+    nid = cur.lastrowid
+    numero = f"{nid:06d}"
+    con.execute("UPDATE recibos SET numero=? WHERE id=?", (numero, nid))
+    con.commit()
+    con.close()
+    return numero, fecha
+
+def buscar_recibo_existente(nombre_jugador, total, detalle=None):
+    import glob, sqlite3, json
+    dbs = glob.glob("*.db") + glob.glob("*.sqlite") + glob.glob("*.sqlite3")
+    if not dbs: return None, None
+    try:
+        con = sqlite3.connect(dbs[0])
+        # Busca por jugador + total, el ultimo. El detalle tiene el nombre del cargo.
+        nombre_cargo = ""
+        if detalle and len(detalle) > 0 and isinstance(detalle[0], dict):
+            nombre_cargo = detalle[0].get("nombre","")
+        row = None
+        if nombre_cargo:
+            row = con.execute("SELECT numero, fecha FROM recibos WHERE jugador=? AND total=? AND detalle LIKE ? ORDER BY id DESC LIMIT 1",
+                              (nombre_jugador, total, f"%{nombre_cargo}%")).fetchone()
+        if not row:
+            row = con.execute("SELECT numero, fecha FROM recibos WHERE jugador=? AND total=? ORDER BY id DESC LIMIT 1",
+                              (nombre_jugador, total)).fetchone()
+        con.close()
+        return (row[0], row[1]) if row else (None, None)
+    except Exception as e:
+        print("buscar_recibo error", e)
+        return None, None
+
+def generar_pdf_recibo(nombre_jugador, dni, club, total, detalle=None, numero=None, fecha=None):
+    from datetime import datetime
+    if numero is None or fecha is None:
+        num_res, fecha_res = reservar_numero_recibo(nombre_jugador, dni, club, total, detalle)
+        if numero is None:
+            numero = num_res
+        if fecha is None:
+            fecha = fecha_res
+    from fpdf import FPDF
     pdf = FPDF()
     pdf.add_page()
-    # Logo arriba centrado
-    try:
-        import os
-        if os.path.exists("logo.png"):
-            pdf.image("logo.png", x=80, y=6, w=50)
-            pdf.ln(52)
-    except:
-        pass
-    pdf.set_font("Arial", "B", 18)
-    pdf.cell(0, 15, "LiMen - Liga Mendoza", ln=True, align="C")
+    # --- LOGO LiMen ---
+    import os
+    if os.path.exists("logo.png"):
+        try:
+            pdf.image("logo.png", x=80, y=8, w=50)
+            pdf.ln(35)
+        except Exception as e:
+            print("logo fallo:", e)
+    pdf.set_font("Arial", "B", 16)
+    pdf.cell(0, 10, "RECIBO DE PAGO - LiMen", ln=True, align="C")
+    pdf.set_font("Arial", "", 11)
+    pdf.cell(0, 8, f"N° Recibo: {numero}", ln=True, align="C")
+    pdf.cell(0, 8, f"Fecha: {fecha}", ln=True, align="C")
+    pdf.ln(2)
     pdf.set_font("Arial", "", 12)
-    pdf.cell(0, 10, "Recibo de Pago - Autogestión - LiMen", ln=True, align="C")
-    pdf.ln(10)
-    pdf.cell(0, 10, "Jugador: " + nombre_jugador, ln=True)
-    pdf.cell(0, 10, "DNI: " + dni + " - Club: " + club, ln=True)
-    pdf.set_font("Arial", "B", 12)
+    pdf.cell(0, 10, f"Jugador: {nombre_jugador}", ln=True)
+    pdf.cell(0, 10, f"DNI: {dni}", ln=True)
+    pdf.cell(0, 10, f"Club: {club}", ln=True)
     pdf.cell(0, 10, "Detalle:", ln=True)
-    pdf.set_font("Arial", "", 12)
-    try:
-        lista = get_cargos_pago()
-    except:
-        lista = []
-    if lista:
-        for c in lista:
-            pdf.cell(0, 10, " - " + c["nombre"] + ": $" + str(c["monto"]), ln=True)
-    else:
-        pdf.cell(0, 10, " - Concepto: Inscripción + Pase", ln=True)
-    pdf.cell(0, 10, "Total abonado: $" + str(total), ln=True)
-    pdf.cell(0, 10, "Medio: Mercado Pago (DEMO)", ln=True)
-    pdf.cell(0, 10, "Estado: HABILITADO", ln=True)
-    pdf.cell(0, 10, "Fecha: " + datetime.datetime.now().strftime("%d/%m/%Y %H:%M"), ln=True)
-    return bytes(pdf.output())
+    if detalle is None:
+        detalle = []
+    for c in detalle:
+        # c puede ser dict {"nombre","monto"} o tupla
+        if isinstance(c, dict):
+            nom, mon = c["nombre"], c["monto"]
+        else:
+            nom, mon = c[0], c[1]
+        pdf.cell(0, 10, f"- {nom}: {formatear_pesos(mon)}", ln=True)
+    pdf.set_font("Arial", "B", 12)
+    pdf.cell(0, 10, f"Total abonado: {formatear_pesos(total)}", ln=True)
+    out = pdf.output(dest="S")
+    if isinstance(out, bytearray):
+        return bytes(out)
+    if isinstance(out, str):
+        return out.encode("latin-1", "ignore")
+    return bytes(out)
 
-ESTILO = """
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<style>
-body{font-family:Arial,sans-serif;background:#eef2f0;padding:76px 16px 16px;margin:0}
-.card{background:white;max-width:780px;margin:12px auto;padding:24px;border-radius:16px;box-shadow:0 4px 20px rgba(0,0,0,.08)}
-.logo{width:auto;max-width:260px;height:auto;display:block;margin:0 auto 8px;border-radius:12px}
-.logo-mini{width:auto;max-width:180px;height:auto;display:block;margin:0 auto 6px;border-radius:10px}
-h1{color:#0a4a2b;text-align:center;font-size:26px} h2{color:#0a4a2b;font-size:22px}
-input{width:100%;padding:14px;margin:8px 0 14px;border:1.5px solid #ddd;border-radius:10px;font-size:16px}
-button{background:#00a650;color:white;border:none;padding:15px;width:100%;border-radius:10px;font-size:16px;cursor:pointer;font-weight:700;margin-top:6px}
-.btn-mp{background:#009ee3} .btn-admin{background:#222} .btn-excel{background:#1d6f42} .btn-sec{background:#eee;color:#222} .btn-danger{background:#dc3545}
-.cargo{display:flex;justify-content:space-between;padding:14px 4px;border-bottom:1px solid #eee}
-.pagado{color:#0a7a2b;font-weight:700}
-.badge{padding:8px 14px;border-radius:20px;font-weight:700;display:inline-block;font-size:14px}
-.habilitado{background:#d4edda;color:#155724} .pendiente-bg{background:#f8d7da;color:#721c24}
-a{color:#009ee3;text-decoration:none} .center{text-align:center} .small{font-size:13px;color:#666}
-table{width:100%;border-collapse:collapse;margin-top:15px}
-th,td{padding:10px;border-bottom:1px solid #eee;text-align:left;font-size:14px}
-th{background:#0a4a2b;color:white}
-.kpi{display:flex;gap:10px;margin:15px 0} .kpi div{flex:1;background:#f8f9fa;padding:15px;border-radius:12px;text-align:center} .kpi b{font-size:22px;display:block}
-.topbar{display:flex;justify-content:space-between;align-items:center}
-
-/* --- NAVBAR LIGA --- */
-.navbar{position:fixed;top:0;left:0;right:0;z-index:1000;background:#0a4a2b;box-shadow:0 2px 12px rgba(0,0,0,.25);padding:0 16px}
-.navbar-inner{max-width:900px;margin:0 auto;display:flex;align-items:center;gap:14px;height:60px}
-.navbar-brand{display:flex;align-items:center;gap:10px;color:white;text-decoration:none}
-.navbar-brand img{width:auto;height:36px;object-fit:contain;border-radius:6px;background:white;padding:3px 8px;max-width:150px}
-.navbar-brand b{font-size:15px;line-height:1.1;display:block}
-.navbar-brand span{font-size:11px;opacity:.85;font-weight:400;display:block}
-.navbar-links{display:flex;gap:4px;margin-left:auto;flex-wrap:wrap}
-.navbar-links a{color:white;padding:8px 12px;border-radius:8px;font-size:14px;font-weight:700;white-space:nowrap}
-.navbar-links a:hover{background:rgba(255,255,255,.15)}
-.navbar-links a.btn-nav-salir{background:#dc3545}
-.navbar-links a.btn-nav-ingresar{background:#00a650}
-@media(max-width:640px){.navbar-brand span{display:none}.navbar-brand b{font-size:13px}.navbar-links a{padding:7px 8px;font-size:12px}body{padding:68px 10px 10px}}
-
-/* PARCHE CAT - alinear botones */
-.nav-links, .top-nav { display: flex !important; align-items: center !important; gap: 8px !important; }
-.nav-links a, .top-nav a { display: inline-flex !important; align-items: center !important; justify-content: center !important; line-height: 1 !important; padding: 8px 14px !important; margin: 0 !important; box-sizing: border-box; }
-.export-row, .botones-exportar { display: flex !important; gap: 10px !important; width: 100% !important; }
-.export-row a, .botones-exportar a { flex: 0 0 auto !important; display: flex !important; align-items: center !important; justify-content: center !important; text-align: center !important; padding: 12px 8px !important; margin: 0 !important; box-sizing: border-box; white-space: nowrap; }
-
-
-/* PARCHE CAT CENTRAR - 3 botones EXPORTAR al centro */
-.export-row, .botones-exportar { display: flex !important; justify-content: center !important; align-items: center !important; gap: 10px !important; width: 100% !important; flex-wrap: wrap !important; }
-.export-row a, .botones-exportar a { flex: 0 0 auto !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
-
-</style>
-<nav class="navbar"><div class="navbar-inner">
-<a class="navbar-brand" href="/"><img src="/logo.png"><span><b>LiMen</b><span>Autogestión de Jugadores - LiMen</span></span></a>
-<div class="navbar-links">
-<a href="/">Inicio</a>
-<a href="/registro">Crear Cuenta</a>
-<a href="/login" class="btn-nav-ingresar">Ingresar</a>
-<a href="/admin">Admin</a>
-<a href="/logout" class="btn-nav-salir">Salir</a>
-</div></div></nav>
-
-"""
 
 @app.route("/")
 def index():
@@ -485,7 +575,6 @@ def index():
         <a href="/registro"><button>SOY PADRE / MADRE - CREAR MI CUENTA</button></a><br><br>
         <a href="/login"><button style="background:#222">YA TENGO CUENTA - INGRESAR</button></a><br><br>
         <a href="/admin">Acceso Liga / Admin</a>
-        <p class="small">Demo - Para probar usa DNI: 50035043 (CHAVEZ)</p>
     </div>
     """)
 
@@ -542,8 +631,7 @@ def login():
 
 @app.route("/panel")
 def panel():
-    email = session.get("email")
-    if not email: return redirect("/login")
+    if not session.get("admin"): return redirect("/admin")
     u = get_usuario(email)
     if not u: return redirect("/login")
     jug = JUGADORES[u["dni_jugador"]]
@@ -557,16 +645,19 @@ def panel():
         historial_html += "<p class='small'>Todavia no hay pagos registrados.</p>"
     else:
         historial_html += "<div style='background:#f8f9fa;border-radius:10px;padding:10px;'>"
-        for c in get_cargos_pago():
+        for c in [x for x in get_cargos_pago() if x['id'] in u['pagos']]: # SOLO PAGADOS
             if c['id'] in u['pagos']:
                 historial_html += "<div class='cargo'><span>✅ " + c['nombre'] + " - PAGADO</span><span><b>$" + str(c['monto']) + "</b> <a href='/descargar_recibo/" + str(c['id']) + "'><button style='width:auto;padding:6px 12px;font-size:13px;background:#1d6f42;'>DESCARGAR PDF</button></a></span></div>"
         historial_html += "<p style='text-align:right;'><b>Total pagado: $" + str(pagado_total) + "</b></p>"
         if pendiente == 0:
             historial_html += "<a href='/descargar_recibo_total'><button class='btn-sec'>DESCARGAR COMPROBANTE TOTAL EN PDF</button></a>"
         historial_html += "</div>"
-    habilitado = pendiente == 0
+    # NUEVA REGLA: Habilita solo INSCRIPCION (OBLIGATORIO). PASE es OPCIONAL y no bloquea.
+    _oblig = [c for c in get_cargos_pago() if c.get("tipo","OBLIGATORIO")=="OBLIGATORIO"]
+    _pend_oblig = sum(c["monto"] for c in _oblig if c["id"] not in u["pagos"])
+    habilitado = _pend_oblig == 0
     cargos_html = ""
-    for c in get_cargos_pago():
+    for c in get_cargos_pago(): # TODOS: pagados y pendientes
         if c["id"] in u["pagos"]:
             estado = '<span class="pagado">PAGADO</span>'
         else:
@@ -577,31 +668,30 @@ def panel():
         btn_todo = ""
     else:
         badge = '<span class="badge pendiente-bg">PENDIENTE DE PAGO</span>'
-        btn_todo = '<a href="/pagar_todo"><button class="btn-mp">PAGAR TODO $' + str(total) + ' CON MERCADO PAGO - DEMO</button></a>'
+        btn_todo = '' # Sin PAGAR TODO: cada cargo se paga por separado
     return render_template_string(ESTILO + "<div class='card'><div class='topbar'><b>Hola, " + email + "</b> <a href='/logout'>Salir</a></div><div class='center'><img src='/logo.png' class='logo-mini'></div><h2 class='center'>" + jug["nombre"] + "</h2><div style='background:#f0f7f2;border:2px solid #0a4a2b;border-radius:14px;padding:16px;margin:14px 0;'><div style='text-align:center;font-size:13px;color:#666;font-weight:700;'>FICHA DEL JUGADOR</div><div style='margin-top:10px;font-size:15px;'><b>JUGADOR:</b> " + jug["nombre"] + "<br><b>DNI:</b> " + u["dni_jugador"] + "<br><b>CLUB:</b> " + jug["club"] + "<br><b>CATEGORIA:</b> " + jug["categoria"] + "<br><b>TORNEO:</b> " + jug["torneo"] + "</div></div><p class='center'>Estado: " + badge + "</p><h3>Cargos a pagar</h3>" + cargos_html + historial_html + "<p style='text-align:right'><b>Total pendiente: $" + str(pendiente) + "</b></p>" + btn_todo + "</div>")
 
 @app.route("/pagar/<int:cid>")
 def pagar(cid):
-    email = session.get("email")
-    if not email: return redirect("/login")
+    if not session.get("admin"): return redirect("/admin")
     agregar_pago(email, cid)
     u = get_usuario(email)
-    if len(u["pagos"]) == len(get_cargos_pago()):
+    _cargo_pagado = [c for c in get_cargos_pago() if c["id"] == cid]
+    if True: # recibo por cada cargo, no solo cuando paga todo
         jug = JUGADORES[u["dni_jugador"]]
         monto_pago = sum(c["monto"] for c in get_cargos_pago() if c["id"] == cid)
-        pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], monto_pago)
+        pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], monto_pago, detalle=_cargo_pagado)
         enviar_email(email, "Recibo de Pago - LiMen", "Gracias! Pagaste $" + str(monto_pago) + " por " + jug["nombre"] + ". Adjunto tu recibo.", pdf_bytes=pdf_bytes)
     return redirect("/panel")
 
 @app.route("/pagar_todo")
 def pagar_todo():
-    email = session.get("email")
-    if not email: return redirect("/login")
+    if not session.get("admin"): return redirect("/admin")
     pagar_todo_db(email)
     u = get_usuario(email)
     jug = JUGADORES[u["dni_jugador"]]
-    monto_pago = sum(c["monto"] for c in get_cargos_pago())
-    pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], monto_pago)
+    monto_pago = sum(c["monto"] for c in get_cargos_pago() if c["id"] in u["pagos"])
+    pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], monto_pago, detalle=get_cargos_pago())
     enviar_email(email, "Recibo de Pago - LiMen", "Gracias! Pagaste $" + str(monto_pago) + " por " + jug["nombre"] + ". Adjunto tu recibo. Ya estas HABILITADO.", pdf_bytes=pdf_bytes)
     return redirect("/panel")
 
@@ -610,29 +700,56 @@ def pagar_todo():
 
 @app.route("/descargar_recibo/<int:cid>")
 def descargar_recibo(cid):
-    email = session.get("email")
-    if not email: return redirect("/login")
+    if not session.get("admin"): return redirect("/admin")
     u = get_usuario(email)
     if not u or cid not in u["pagos"]: return redirect("/panel")
     jug = JUGADORES[u["dni_jugador"]]
     cargo = [c for c in get_cargos_pago() if c["id"] == cid][0]
-    pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], cargo["monto"])
+    num_ex, fecha_ex = buscar_recibo_existente(jug["nombre"], cargo["monto"], detalle=[cargo])
+    pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], cargo["monto"], detalle=[cargo], numero=num_ex, fecha=fecha_ex)
     return (pdf_bytes, 200, {"Content-Type": "application/pdf", "Content-Disposition": "attachment; filename=recibo_" + str(cid) + ".pdf"})
 
 @app.route("/descargar_recibo_total")
 def descargar_recibo_total():
-    email = session.get("email")
-    if not email: return redirect("/login")
+    if not session.get("admin"): return redirect("/admin")
     u = get_usuario(email)
     jug = JUGADORES[u["dni_jugador"]]
     total_pagado = sum(c["monto"] for c in get_cargos_pago() if c["id"] in u["pagos"])
-    pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], total_pagado)
+    _det_total = [c for c in get_cargos_pago() if c["id"] in u["pagos"]]
+    num_ex2, fecha_ex2 = buscar_recibo_existente(jug["nombre"], total_pagado, detalle=_det_total)
+    pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], total_pagado, detalle=_det_total, numero=num_ex2, fecha=fecha_ex2)
     return (pdf_bytes, 200, {"Content-Type": "application/pdf", "Content-Disposition": "attachment; filename=recibo_total.pdf"})
+
+@app.route("/admin/recibos")
+def admin_recibos():
+    if not session.get("admin"): return redirect("/admin")
+    # Solo admin: si tenes una funcion is_admin usala, sino el que loguea como admin
+    db = get_db()
+    try:
+        rows = db.execute("SELECT id, numero, fecha, jugador, dni, club, total, detalle, estado FROM recibos ORDER BY id DESC").fetchall()
+    except Exception as e:
+        return ESTILO + f"<div class='card'><h2>Recibos emitidos</h2><p>No hay tabla recibos todavia: {e}</p><p><a href='/admin/panel'>Volver</a></p></div>"
+    from flask import request
+    q = (request.args.get("q","") or "").strip().lower()
+    if q:
+        rows = [r for r in rows if q in str(r[1]).lower() or q in str(r[3]).lower() or q in str(r[4]).lower() or q in str(r[5]).lower()]
+    total_recaudado = sum(float(r[6] or 0) for r in rows)
+    html = ESTILO + "<div class='card' style='max-width:1100px'><h2>🧾 Recibos emitidos</h2>"
+    html += f"<p>Total recibos: <b>{len(rows)}</b> | Total recaudado: <b>${total_recaudado:,.0f}</b></p>"
+    html += "<form method='get' style='display:flex;gap:8px;margin:12px 0'><input name='q' value='"+q+"' placeholder='Buscar por N° recibo, jugador, DNI o club...' style='flex:1;padding:10px;border:1px solid #ddd;border-radius:8px'><button style='width:auto;padding:10px 18px'>BUSCAR</button> <a href='/admin/recibos'><button type='button' style='width:auto;padding:10px 18px;background:#666'>LIMPIAR</button></a></form>"
+    html += "<p><a href='/admin/panel'>Volver a Admin</a></p><div style='overflow-x:auto'>"
+    html += "<table style='width:100%;border-collapse:collapse;font-size:14px'><tr style='background:#0a4a2b;color:white'><th style='padding:10px;text-align:left'>N°</th><th style='padding:10px;text-align:left'>Fecha</th><th style='padding:10px;text-align:left'>Jugador</th><th style='padding:10px;text-align:left'>DNI</th><th style='padding:10px;text-align:left'>Club</th><th style='padding:10px;text-align:left'>Detalle</th><th style='padding:10px'>Total</th><th style='padding:10px'>Estado</th></tr>"
+    for r in rows:
+        _id, numero, fecha, jugador, dni, club, total, detalle, estado = r
+        html += f"<tr style='border-bottom:1px solid #eee'><td style='padding:10px'><b>{numero}</b></td><td style='padding:10px'>{fecha}</td><td style='padding:10px'>{jugador}</td><td style='padding:10px'>{dni}</td><td style='padding:10px'>{club}</td><td style='padding:10px;font-size:12px'>{str(detalle)[:120]}</td><td style='padding:10px;text-align:right'><b>${float(total or 0):,.0f}</b></td><td style='padding:10px'>{estado}</td></tr>"
+    if not rows:
+        html += "<tr><td colspan='8' style='padding:20px;text-align:center'>Sin recibos para ese filtro.</td></tr>"
+    html += "</table></div></div>"
+    return html
 
 @app.route("/admin/usuarios")
 def admin_usuarios():
-    email = session.get("email")
-    if not email: return redirect("/login")
+    if not session.get("admin"): return redirect("/admin")
     db = get_db()
     rows = db.execute("SELECT email, dni_jugador, password FROM usuarios ORDER BY email").fetchall()
     html = ESTILO + "<div class=\"card\" style=\"max-width:1050px\"><h2>ABM Usuarios - Papas</h2><p>Total: <b>" + str(len(rows)) + "</b> usuarios</p><input id=\"buscador\" onkeyup=\"filtrar()\" placeholder=\"Buscar por email, DNI o jugador...\" style=\"width:100%;padding:10px;border:1px solid #ddd;border-radius:8px;margin-bottom:12px;font-size:15px\"><p><a href='/admin'>Volver a Admin</a></p><div style=\"overflow-x:auto\">"
@@ -677,7 +794,7 @@ def cambiar_jugador(em):
         # CONTROL DNI UNICO en Cambiar Jugador
         otro = db.execute("SELECT email FROM usuarios WHERE dni_jugador=? AND email!=?", (nuevo_dni, em)).fetchone()
         if otro:
-            return ESTILO + f"<div class='card'><h2>⚠️ DNI ya ocupado</h2><p>El DNI <b>{nuevo_dni}</b> ya está asociado a <b>{otro[0]}</b>.<br>Elegí otro jugador o liberá primero ese usuario.</p><p><a href='/admin/usuarios'>← Volver</a></p></div>"
+            return ESTILO + f"<div class='card'><h2>⚠️ DNI ya ocupado</h2><p>El DNI <b>{nuevo_dni}</b> ya está asociado a <b>{otro[0]}</b>.<br>Elegí otro jugador o liberá primero ese usuario.</p><p><a href='/admin/recibos'>Ver recibos emitidos</a> | <a href='/admin/usuarios'>← Volver</a></p></div>"
         db.execute("UPDATE usuarios SET dni_jugador=? WHERE email=?", (nuevo_dni, em))
         db.execute("DELETE FROM pagos WHERE email=?", (em,))
         db.commit()
@@ -694,7 +811,13 @@ def olvidado():
         db = get_db()
         row = db.execute("SELECT dni_jugador FROM usuarios WHERE email=?", (em,)).fetchone()
         if not row:
-            return "Ese email no esta registrado. <a href='/login'>Volver</a>"
+            return render_template_string(ESTILO + """
+    <div class="card center"><img src="/logo.png" class="logo-mini">
+    <div style="font-size:48px">📧</div><h2>Ese email no esta registrado</h2>
+    <p class="small">Revisa que lo escribiste bien o registrate con ese email.</p>
+    <p><a href='/olvidado'><button>Volver a intentar</button></a></p>
+    <p><a href='/'>Volver al inicio</a></p>
+    </div>""")
         db.execute("UPDATE usuarios SET password='1234' WHERE email=?", (em,))
         db.commit()
         jug = JUGADORES.get(row[0], {})
@@ -780,7 +903,8 @@ def admin_panel():
                 por_cargo_stats[cc["id"]]["cobrado"] += cc["monto"]
                 por_cargo_stats[cc["id"]]["cant"] += 1
         total_recaudado += pagado
-        habilitado = pagado == sum(c["monto"] for c in get_cargos_pago())
+        _oblig2 = [c for c in CARGOS_LIST if c.get("tipo","OBLIGATORIO")=="OBLIGATORIO"]
+        habilitado = all(c["id"] in u["pagos"] for c in _oblig2)
         if habilitado: cant_pagados += 1
         else: cant_pendientes += 1
         if habilitado:
@@ -837,6 +961,7 @@ def admin_panel():
     html += "<a href='/admin/niveles'><button style='background:#607d8b'>NIVEL</button></a>"
     html += "<a href='/admin/importar'><button style='background:#ff5722'>IMPORTAR EXCEL 9000</button></a>"
     html += "<a href='/admin/tutores'><button style='background:#e91e63'>TUTORES - PAPAS / VER JUGADORES</button></a>"
+    html += "<a href='/admin/recibos'><button style='background:#0a4a2b'>🧾 VER RECIBOS EMITIDOS</button></a>"
     html += "<a href='/admin/limpiar'><button class='btn-danger'>LIMPIAR DATOS DE PRUEBA</button></a>"
     html += "<p class='small center'>Limpiar borra todas las cuentas y deja el panel en cero. Guardado en SQLite.</p>"
     html += "<table><tr><th>Jugador / Padre</th><th>Club</th><th>Pagado</th><th>Estado</th></tr>" + filas + "</table></div>"
@@ -1330,35 +1455,31 @@ def admin_cargos():
             return redirect("/admin/cargos")
     cargos = get_cargos()
     filas = ""
-    for n, m in cargos:
-        filas += "<tr><td><b>" + n + "</b></td><td>$" + f"{m:,}".replace(",", ".") + "</td><td><a href='/admin/cargos/editar/" + n + "'><button style='width:auto;padding:7px 12px;background:#f0ad4e'>EDITAR</button></a> <a href='/admin/cargos/borrar/" + n + "'><button style='width:auto;padding:7px 12px;background:#dc3545'>DAR DE BAJA</button></a></div></td></tr>"
+    for c in cargos:
+        n, m = c[0], c[1]
+        # n,m,estado,tipo,fecha_cre,fecha_baja,motivo
+        _estado = c[2] if len(c)>2 else 'VIGENTE'
+        _tipo = c[3] if len(c)>3 else 'OBLIGATORIO'
+        _fb = c[5] if len(c)>5 else ''
+        _mot = c[6] if len(c)>6 else ''
+        _estilo = "color:#999;text-decoration:line-through;" if _estado!='VIGENTE' else ""
+        _badge = "<span style='background:#28a745;color:#fff;padding:3px 8px;border-radius:10px;font-size:11px'>VIGENTE</span>" if _estado=='VIGENTE' else "<span style='background:#6c757d;color:#fff;padding:3px 8px;border-radius:10px;font-size:11px'>DADO DE BAJA "+_fb+"</span>"
+        _btn = "<a href='/admin/cargos/borrar/" + n + "'><button style='width:auto;padding:7px 12px;background:#dc3545'>DAR DE BAJA</button></a>" if _estado=='VIGENTE' else "<small>"+(_mot or "")+"</small>"
+        filas += "<tr style='"+_estilo+"'><td><b>" + n + "</b><br><small>"+_tipo+"</small></td><td>$" + f"{m:,}".replace(",", ".") + "</td><td>"+_badge+"</td><td>"+_btn+"</td></tr>"
     return render_template_string(ESTILO + """
     <div class="card" style="max-width:800px"><img src="/logo.png" class="logo-mini">
     <div class="topbar"><h2>ABM Cargos</h2><a href="/admin/panel">Volver al panel</a></div>
-    <p class="small">Aca definis que se cobra: Inscripción y Pase, y cuanto sale cada uno.</p>
+    <p class="small">Aca definis que se cobra: Inscripción y Pase, y cuanto sale cada uno.<br><b>Sin EDITAR:</b> si cambia el precio, da de baja el viejo y crea uno nuevo. El viejo queda en historial.</p>
     <form method="post"><label>Nombre del Cargo</label><input name="nombre" required placeholder="Ej: Seguro Deportivo Obligatorio">
     <label>Monto $</label><input name="monto" type="number" required placeholder="Ej: 30000">
-    <button style="background:#ff7f00">+ AGREGAR / ACTUALIZAR CARGO</button></form>
+    <button style="background:#ff7f00">+ AGREGAR CARGO NUEVO</button></form>
     <h3>Cargos (""" + str(len(cargos)) + """)</h3>
-    <table><tr><th>Cargo</th><th>Monto</th><th>Acciones</th></tr>""" + filas + """</table></div>
+    <table><tr><th>Cargo</th><th>Monto</th><th>Estado</th><th>Acciones</th></tr>""" + filas + """</table></div>
     """)
 
 @app.route("/admin/cargos/editar/<path:nombre>", methods=["GET","POST"])
 def admin_editar_cargo(nombre):
-    if not session.get("admin"): return redirect("/admin")
-    db = get_db()
-    ensure_cargos_schema(db)
-    row = db.execute("SELECT monto FROM cargos WHERE nombre=?", (nombre,)).fetchone()
-    monto_actual = row[0] if row else 0
-    if request.method == "POST":
-        nuevo = request.form["nombre"].strip().upper()
-        try: monto = int(request.form["monto"])
-        except: monto = monto_actual
-        if nuevo:
-            db.execute("DELETE FROM cargos WHERE nombre=?", (nombre,))
-            db.execute("INSERT INTO cargos (concepto, monto, categoria, nombre) VALUES (?, ?, 'Liga', ?)", (nuevo, monto, nuevo))
-            db.commit()
-        return redirect("/admin/cargos")
+    return redirect("/admin/cargos")
     return render_template_string(ESTILO + """
     <div class="card"><img src="/logo.png" class="logo-mini">
     <div class="topbar"><h2>Editar Cargo</h2><a href="/admin/cargos">Volver</a></div>
@@ -1371,13 +1492,11 @@ def admin_editar_cargo(nombre):
 def admin_borrar_cargo(nombre):
     if not session.get("admin"): return redirect("/admin")
     if request.method == "POST":
-        borrar_cargo_db(nombre)
+        borrar_cargo_db(nombre, request.form.get("motivo",""))
         return redirect("/admin/cargos")
     return render_template_string(ESTILO + """
     <div class="card center"><img src="/logo.png" class="logo-mini">
-    <div style="font-size:48px">ADVERTENCIA</div><h2>Dar de Baja cargo?</h2><p><b>""" + nombre + """</b></p>
-    <form method="post"><button class="btn-danger">SI, DAR DE BAJA</button></form>
-    <a href="/admin/cargos"><button class="btn-sec">Cancelar</button></a></div>
+    <div style="font-size:48px">ADVERTENCIA</div><h2>Dar de Baja cargo?</h2><p class="small">Queda en historial, no se borra. No se cobrara mas.</p><form method="post"><label>Motivo (ej: cambio de precio)</label><input name="motivo" placeholder="Ej: Cambio de precio 2026" required><button class="btn-danger">SI, DAR DE BAJA</button></form><p><a href='/admin/cargos'><button style='background:#eee;color:#333'>Cancelar</button></a></p><p><b></button></a></div>
     """)
 
 @app.route("/admin/salir")
