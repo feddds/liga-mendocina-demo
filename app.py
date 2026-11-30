@@ -137,7 +137,17 @@ def close_db(e=None):
 
 def init_db():
     db = sqlite3.connect(DB)
-    db.execute("CREATE TABLE IF NOT EXISTS usuarios (email TEXT PRIMARY KEY, dni_jugador TEXT, password TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS usuarios (email TEXT PRIMARY KEY, dni_jugador TEXT, password TEXT, nombre TEXT)")
+    # MIGRACION AUTO: si la tabla es vieja, agregar columna nombre
+    try:
+        cols = [c[1] for c in db.execute("PRAGMA table_info(usuarios)").fetchall()]
+        if "nombre" not in cols:
+            db.execute("ALTER TABLE usuarios ADD COLUMN nombre TEXT")
+            db.commit()
+            print("MIGRACION: agregada columna nombre a usuarios")
+    except Exception as e:
+        print("Migracion usuarios:", e)
+
     db.execute("CREATE TABLE IF NOT EXISTS pagos (email TEXT, cargo_id INTEGER, PRIMARY KEY(email, cargo_id))")
     db.execute("CREATE TABLE IF NOT EXISTS jugadores (dni TEXT PRIMARY KEY, nombre TEXT, club TEXT, categoria TEXT, torneo TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS clubes (nombre TEXT PRIMARY KEY)")
@@ -655,7 +665,7 @@ def panel():
             historial_html += "<a href='/descargar_recibo_total'><button class='btn-sec'>DESCARGAR COMPROBANTE TOTAL EN PDF</button></a>"
         historial_html += "</div>"
     # NUEVA REGLA: Habilita solo INSCRIPCION (OBLIGATORIO). PASE es OPCIONAL y no bloquea.
-    _oblig = [c for c in get_cargos_pago() if c.get("tipo","OBLIGATORIO")=="OBLIGATORIO"]
+    _oblig = [c for c in get_cargos_pago() if c.get("tipo","OBLIGATORIO")=="OBLIGATORIO" and "PASE" not in str(c.get("nombre","")).upper()]
     _pend_oblig = sum(c["monto"] for c in _oblig if c["id"] not in u["pagos"])
     habilitado = _pend_oblig == 0
     cargos_html = ""
@@ -728,11 +738,10 @@ def descargar_recibo_total():
     pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], total_pagado, detalle=_det_total, numero=num_ex2, fecha=fecha_ex2)
     return (pdf_bytes, 200, {"Content-Type": "application/pdf", "Content-Disposition": "attachment; filename=recibo_total.pdf"})
 
-@app.route("/admin/recibos")
-
 @app.route("/admin/backup")
 def admin_backup():
     if not session.get("admin"): return redirect("/admin")
+    if session.get("admin_rol") != "SUPER ADMIN": return redirect("/admin/panel")
     import os
     from flask import send_file
     from datetime import datetime
@@ -745,6 +754,7 @@ def admin_backup():
 @app.route("/admin/restore", methods=["GET","POST"])
 def admin_restore():
     if not session.get("admin"): return redirect("/admin")
+    if session.get("admin_rol") != "SUPER ADMIN": return redirect("/admin/panel")
     import os, sqlite3
     if request.method == "POST":
         f = request.files.get("archivo")
@@ -770,6 +780,7 @@ def admin_restore():
     <button style='background:#d32f2f'>RESTAURAR BACKUP</button>
     </form><p><a href='/admin/panel'>Cancelar</a></p></div>"""
 
+@app.route("/admin/recibos")
 def admin_recibos():
     if not session.get("admin"): return redirect("/admin")
     db = get_db()
@@ -785,7 +796,17 @@ def admin_recibos():
                 CARGOS_MAP[c["id"]] = c
                 CARGOS_MAP[str(c["id"])] = c
                 CARGOS_MAP[str(c["nombre"]).upper()] = c
-        # 2. DB (si tiene monto > 0, pisa al fijo, si no, queda el fijo)
+        # 2. DB HISTORICA: TODOS los cargos, incluso DADOS DE BAJA (para que los recibos viejos sigan apareciendo)
+        try:
+            _db_all = db.execute("SELECT rowid, nombre, monto FROM cargos ORDER BY rowid").fetchall()
+            for _r in _db_all:
+                _cc = {"id": _r[0], "nombre": _r[1], "monto": _r[2]}
+                CARGOS_MAP[_r[0]] = _cc
+                CARGOS_MAP[str(_r[0])] = _cc
+                CARGOS_MAP[str(_r[1]).upper()] = _cc
+        except Exception as _e:
+            print("Error cargos historicos:", _e)
+        # 3. DB vigente (pisa si tiene monto > 0)
         for c in get_cargos_pago():
             if float(c.get("monto", 0) or 0) > 0:
                 CARGOS_MAP[c["id"]] = c
@@ -816,8 +837,19 @@ def admin_recibos():
         email = pr[0]
         cargo_id = pr[1]
         cargo = CARGOS_MAP.get(cargo_id) or CARGOS_MAP.get(str(cargo_id)) or CARGOS_MAP.get(str(cargo_id).upper())
+        # FIX: si no encuentra el cargo, NO saltear el recibo. Mostrarlo igual con el ID como detalle
         if not cargo:
-            continue
+            # Intentamos buscarlo en la lista real de cargos por nombre
+            _todos = get_cargos_pago()
+            _encontrado = None
+            for _cc in _todos:
+                if str(_cc.get("id")) == str(cargo_id) or str(_cc.get("nombre")) == str(cargo_id):
+                    _encontrado = _cc
+                    break
+            if _encontrado:
+                cargo = _encontrado
+            else:
+                cargo = {"id": cargo_id, "nombre": f"Cargo {cargo_id} (sin definir)", "monto": 0}
         u = usuarios_map.get(email)
         dni = str(u[1] or "") if u else ""
         jug = JUGADORES.get(dni, {}) if 'JUGADORES' in globals() and dni else {}
@@ -922,7 +954,7 @@ def olvidado():
         email = request.form.get("email","").strip().lower()
         conn = sqlite3.connect(DB)
         cur = conn.cursor()
-        cur.execute("SELECT dni, nombre FROM usuarios WHERE email=?", (email,))
+        cur.execute("SELECT dni_jugador, nombre FROM usuarios WHERE email=?", (email,))
         r = cur.fetchone()
         conn.close()
         if r:
@@ -948,7 +980,23 @@ def admin_login():
     if request.method == "POST":
         if request.form["email"] == ADMIN_USER and request.form["password"] == ADMIN_PASS:
             session["admin"] = True
+            session["admin_email"] = ADMIN_USER
+            session["admin_rol"] = "SUPER ADMIN"
             return redirect("/admin/panel")
+        # Personal de la Liga - tabla admins
+        try:
+            import sqlite3 as _sq
+            _con = _sq.connect('liga.db')
+            _con.row_factory = _sq.Row
+            _row = _con.execute("SELECT * FROM admins WHERE lower(email)=lower(?)", (request.form["email"],)).fetchone()
+            _con.close()
+            if _row and int(_row["activo"] or 0) == 1 and str(_row["password"]) == request.form["password"]:
+                session["admin"] = True
+                session["admin_email"] = _row["email"]
+                session["admin_rol"] = _row["rol"]
+                return redirect("/admin/panel")
+        except Exception as e:
+            print("LOGIN PERSONAL ERROR:", e)
         return render_template_string(ESTILO + "<div class='card center'><h2>Datos incorrectos</h2><a href='/admin'><button class='btn-sec'>Reintentar</button></a></div>")
     return render_template_string(ESTILO + """
     <div class="card"><img src="/logo.png" class="logo-mini"><h2 class="center">Panel LiMen - Admin</h2>
@@ -998,7 +1046,7 @@ def admin_panel():
                 por_cargo_stats[cc["id"]]["cobrado"] += cc["monto"]
                 por_cargo_stats[cc["id"]]["cant"] += 1
         total_recaudado += pagado
-        _oblig2 = [c for c in CARGOS_LIST if c.get("tipo","OBLIGATORIO")=="OBLIGATORIO"]
+        _oblig2 = [c for c in CARGOS_LIST if c.get("tipo","OBLIGATORIO")=="OBLIGATORIO" and "PASE" not in str(c.get("nombre","")).upper()]
         habilitado = all(c["id"] in u["pagos"] for c in _oblig2)
         if habilitado: cant_pagados += 1
         else: cant_pendientes += 1
@@ -1046,7 +1094,7 @@ def admin_panel():
     html += f"<h3 style='margin-top:20px'>🍩 {titulo_torta}</h3><div style='display:flex;gap:20px;align-items:center;flex-wrap:wrap;justify-content:center;background:#fafafa;border-radius:12px;padding:15px'><div style='position:relative;width:170px;height:170px;flex-shrink:0'><div style='width:170px;height:170px;border-radius:50%;background:conic-gradient({grad_str});box-shadow:0 2px 10px rgba(0,0,0,0.15)'></div><div style='position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:95px;height:95px;background:white;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 0 8px rgba(0,0,0,0.08)'><span style='font-size:11px;color:#888'>TOTAL</span><b style='font-size:17px'>${total_para_torta}</b><span style='font-size:10px;color:#888'>{len(USUARIOS)} jugador(s)</span></div></div><div>{leyenda}</div></div>"
     html += "<h3 style='margin-top:15px'>Por Cargo</h3><table><tr><th>Cargo</th><th>Monto</th><th>Cobrado</th><th>Pendiente</th><th>Pagaron</th></tr>" + filas_cargo + "</table><br>" 
     html += "<div style='display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;width:100%'><a href='/admin/exportar?filtro=todos'><button class='btn-excel'>EXPORTAR TODOS A EXCEL</button></a><a href='/admin/exportar?filtro=habilitados'><button style='background:#16a34a'>EXPORTAR SOLO HABILITADOS</button></a><a href='/admin/exportar?filtro=pendientes'><button style='background:#dc2626'>EXPORTAR SOLO CON DEUDA</button></a></div>"
-    html += "<a href='/admin/jugadores'><button style='background:#0a4a2b'>+ CARGAR NUEVO JUGADOR</button></a>"
+    html += "<a href='/admin/personal'><button style='background:#7c3aed;color:white;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-weight:700'>👥 Personal</button></a> <a href='/admin/jugadores'><button style='background:#0a4a2b'>+ CARGAR NUEVO JUGADOR</button></a>"
     html += "<a href='/admin/clubes'><button style='background:#6a1b9a'>CLUBES - ALTA / BAJA / MODIFICAR</button></a>"
     html += "<a href='/admin/categorias'><button style='background:#007bff'>CATEGORIAS - ALTA / BAJA / MODIFICAR</button></a>"
     html += "<a href='/admin/cargos'><button style='background:#ff7f00'>CARGOS - INSCRIPCION / SEGURO / CARNET</button></a>"
@@ -1064,11 +1112,39 @@ def admin_panel():
     html += "<a href='/admin/limpiar'><button class='btn-danger'>LIMPIAR DATOS DE PRUEBA</button></a>"
     html += "<p class='small center'>Limpiar borra todas las cuentas y deja el panel en cero. Guardado en SQLite.</p>"
     html += "<table><tr><th>Jugador / Padre</th><th>Club</th><th>Pagado</th><th>Estado</th></tr>" + filas + "</table></div>"
+
+    # --- PERMISOS FINO: badge + ocultar solo los botones, sin borrar el panel ---
+    try:
+        import re as _re2
+        _email_log = session.get("admin_email", "admin@liga.com")
+        _rol_log = session.get("admin_rol", "SUPER ADMIN")
+        _badge = f"<div style='background:#eef2ff;border:1px solid #c7d2fe;padding:8px 12px;border-radius:8px;font-size:13px;margin:10px 0;text-align:center'>👤 Logueado como: <b>{_email_log}</b> | Rol: <b>{_rol_log}</b></div>"
+        if "<div class='topbar'>" in html:
+            html = html.replace("<div class='topbar'>", _badge + "<div class='topbar'>", 1)
+        else:
+            html = _badge + html
+        if _rol_log != "SUPER ADMIN":
+            # Sacamos SOLO el link <a ...>...</a> que contenga esas palabras, no la linea entera
+            for _pal in ["Personal", "DESCARGAR BACKUP", "SUBIR BACKUP", "LIMPIAR DATOS", "Limpiar borra", "IMPORTAR EXCEL", "EXCEL 9000", "Importar Excel"]:
+                html = _re2.sub(r'<a[^>]*>[^<]*' + _pal + r'[^<]*</a>', '', html)
+                html = _re2.sub(r'<button[^>]*>[^<]*' + _pal + r'[^<]*</button>', '', html)
+            # Por si quedaron links sueltos a esas rutas, los anulamos
+            html = html.replace("/admin/personal", "#sin-permiso")
+            html = html.replace("/admin/backup", "#sin-permiso")
+            html = html.replace("/admin/restore", "#sin-permiso")
+            html = html.replace("/admin/limpiar", "#sin-permiso")
+            html = html.replace("/admin/importar", "#sin-permiso")
+            html = html.replace("/admin/excel", "#sin-permiso")
+            html = html.replace("/admin/import", "#sin-permiso")
+    except Exception as e:
+        print("FILTRO FINO ERROR:", e)
+
     return render_template_string(ESTILO + html)
 
 @app.route("/admin/limpiar", methods=["GET","POST"])
 def admin_limpiar():
     if not session.get("admin"): return redirect("/admin")
+    if session.get("admin_rol") != "SUPER ADMIN": return redirect("/admin/panel")
     if request.method == "POST":
         limpiar_datos_prueba()
         return redirect("/admin/panel")
@@ -1113,6 +1189,9 @@ def _map_dni_a_habilitado():
     except:
         cargos = []
     total = sum(c["monto"] for c in cargos)
+    # REGLA NUEVA: Solo INSCRIPCION (OBLIGATORIO) habilita. PASE es OPCIONAL, no bloquea.
+    oblig = [cc for cc in cargos if cc.get("tipo","OBLIGATORIO")=="OBLIGATORIO" and "PASE" not in str(cc.get("nombre","")).upper()]
+    total_oblig = sum(cc["monto"] for cc in oblig)
     mapa = {}
     # primero todos los JUGADORES en 0
     for dni in JUGADORES.keys():
@@ -1124,7 +1203,9 @@ def _map_dni_a_habilitado():
             if not dni_j: continue
             ids_pagos = u.get("pagos", []) or []
             pagado = sum(c["monto"] for c in cargos if c["id"] in ids_pagos)
-            hab = (pagado >= total and total > 0)
+            pagado_oblig = sum(cc["monto"] for cc in oblig if cc["id"] in ids_pagos)
+            # HABILITADO si pago TODA la INSCRIPCION, aunque deba el PASE
+            hab = (pagado_oblig >= total_oblig and total_oblig > 0) if oblig else (pagado >= total and total > 0)
             mapa[dni_j] = (hab, pagado, total)
     except Exception as e:
         print("map habilitado error", e)
@@ -1598,6 +1679,66 @@ def admin_borrar_cargo(nombre):
     <div style="font-size:48px">ADVERTENCIA</div><h2>Dar de Baja cargo?</h2><p class="small">Queda en historial, no se borra. No se cobrara mas.</p><form method="post"><label>Motivo (ej: cambio de precio)</label><input name="motivo" placeholder="Ej: Cambio de precio 2026" required><button class="btn-danger">SI, DAR DE BAJA</button></form><p><a href='/admin/cargos'><button style='background:#eee;color:#333'>Cancelar</button></a></p><p><b></button></a></div>
     """)
 
+
+# ===== PERSONAL DE LA LIGA =====
+@app.route("/admin/personal", methods=["GET","POST"])
+def admin_personal():
+    if not session.get("admin"): return redirect("/admin")
+    if session.get("admin_rol") != "SUPER ADMIN": return redirect("/admin/panel")
+    import sqlite3 as _sq
+    con = _sq.connect('liga.db'); con.row_factory = _sq.Row
+    con.execute("""CREATE TABLE IF NOT EXISTS admins (email TEXT PRIMARY KEY, nombre TEXT, password TEXT, rol TEXT DEFAULT 'ADMIN', activo INTEGER DEFAULT 1, es_prueba INTEGER DEFAULT 0, creado TEXT DEFAULT CURRENT_TIMESTAMP)""")
+    if request.method == "POST":
+        email = request.form.get("email","").strip().lower()
+        nombre = request.form.get("nombre","").strip()
+        pw = request.form.get("password","").strip()
+        rol = request.form.get("rol","ADMIN")
+        es_prueba = 1 if request.form.get("es_prueba") else 0
+        if email and nombre and pw:
+            try:
+                con.execute("INSERT INTO admins (email,nombre,password,rol,activo,es_prueba) VALUES (?,?,?,?,1,?)", (email,nombre,pw,rol,es_prueba))
+                con.commit()
+            except Exception as e:
+                print("ALTA PERSONAL ERROR:", e)
+        return redirect("/admin/personal")
+    rows = con.execute("SELECT * FROM admins ORDER BY rol, nombre").fetchall()
+    con.close()
+    filas = ""
+    for r in rows:
+        badge_rol = "<span style='background:#1d4ed8;color:white;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700'>ADMIN</span>" if r["rol"]=="ADMIN" else "<span style='background:#7c3aed;color:white;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700'>"+str(r["rol"])+"</span>"
+        badge_prueba = " <span style='background:#fef08a;padding:4px 8px;border-radius:20px;font-size:12px'>🧪 PRUEBA</span>" if int(r["es_prueba"] or 0)==1 else ""
+        badge_activo = "<span style='background:#dcfce7;color:#166534;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700'>Activo</span>" if int(r["activo"] or 0)==1 else "<span style='background:#fee2e2;color:#991b1b;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700'>Inactivo</span>"
+        btn = f"<a href='/admin/personal/desactivar/{r['email']}'><button style='background:#dc3545;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>Desactivar</button></a>" if int(r["activo"] or 0)==1 else f"<a href='/admin/personal/reactivar/{r['email']}'><button style='background:#16a34a;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>Reactivar</button></a>"
+        filas += f"<tr><td><b>{r['nombre']}</b>{badge_prueba}<br><span style='font-size:12px;color:#666'>{r['email']}</span></td><td>{badge_rol}</td><td>{badge_activo}</td><td>{btn} <a href='/admin/personal/reset/{r['email']}' onclick=\"return confirm('Resetear contraseña de {r['email']} a 1234?')\"><button style='background:#6b7280;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>Reset 1234</button></a></td></tr>"
+    html = ESTILO + f"""<div class="card" style="max-width:1050px"><h2>👥 Personal de la Liga</h2><p>Quienes trabajan en la Liga. Sin borrar, solo desactivar. Los datos de prueba se conservan.</p>
+    <div style="background:#f8fafc;padding:16px;border-radius:12px;margin-bottom:16px"><h3 style="margin-top:0">+ Nuevo integrante de Personal</h3>
+    <form method="post" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
+    <input name="nombre" required placeholder="Nombre completo - ej: Jorge Bustos" style="padding:10px;border:1px solid #ddd;border-radius:8px">
+    <input name="email" required placeholder="Email - ej: jorge.bustos@..." style="padding:10px;border:1px solid #ddd;border-radius:8px">
+    <input name="password" required placeholder="Contraseña inicial" style="padding:10px;border:1px solid #ddd;border-radius:8px">
+    <select name="rol" style="padding:10px;border:1px solid #ddd;border-radius:8px"><option>ADMIN</option><option>CLUB</option></select>
+    <label style="grid-column:1/3;display:flex;align-items:center;gap:8px;background:#fefce8;padding:10px 12px;border-radius:8px;border:1px dashed #eab308;font-size:14px"><input type="checkbox" name="es_prueba" style="width:18px;height:18px"> 🧪 Es cuenta de prueba <span style="color:#666;font-size:12px">- no se borra, solo para testear</span></label>
+    <button style="grid-column:1/3;background:#2563eb;color:white;border:none;padding:12px;border-radius:8px;font-weight:700;cursor:pointer">Crear Personal</button>
+    </form></div>
+    <p><a href='/admin'>Volver a Admin</a> | Total Personal: <b>{len(rows)}</b> + Vos (SUPER ADMIN)</p>
+    <div style="overflow-x:auto"><table style="width:100%;border-collapse:collapse"><tr><th style="text-align:left">Nombre</th><th style="text-align:left">Rol</th><th style="text-align:left">Estado</th><th style="text-align:left">Acciones</th></tr>{filas}</table></div></div>"""
+    return html
+
+@app.route("/admin/personal/desactivar/<path:em>")
+def admin_personal_desactivar(em):
+    if not session.get("admin"): return redirect("/admin")
+    import sqlite3 as _sq; con=_sq.connect('liga.db'); con.execute("UPDATE admins SET activo=0 WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
+
+@app.route("/admin/personal/reactivar/<path:em>")
+def admin_personal_reactivar(em):
+    if not session.get("admin"): return redirect("/admin")
+    import sqlite3 as _sq; con=_sq.connect('liga.db'); con.execute("UPDATE admins SET activo=1 WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
+
+@app.route("/admin/personal/reset/<path:em>")
+def admin_personal_reset(em):
+    if not session.get("admin"): return redirect("/admin")
+    import sqlite3 as _sq; con=_sq.connect('liga.db'); con.execute("UPDATE admins SET password='1234' WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
+
 @app.route("/admin/salir")
 
 
@@ -1818,6 +1959,7 @@ def logout():
 
 # --- V2.9 - ABM Torneos, Temporadas, Tipos, Niveles + Importar Excel ---
 def _lista(tabla):
+    db = get_db()
     return [r[0] for r in db.execute(f"SELECT nombre FROM {tabla} ORDER BY nombre")]
 
 @app.route("/admin/torneos", methods=["GET","POST"])
@@ -1893,6 +2035,7 @@ def admin_niveles():
 @app.route("/admin/importar", methods=["GET","POST"])
 def admin_importar():
     if not session.get("admin"): return redirect("/admin")
+    if session.get("admin_rol") != "SUPER ADMIN": return redirect("/admin/panel")
     if request.method == "POST":
         import pandas as pd
         f = request.files.get("file")
