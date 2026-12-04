@@ -23,3 +23,7 @@ sacar_*.py
 *.xlsx
 *.html
 liga.db.backup
+
+.env
+__pycache__/
+*.pyc

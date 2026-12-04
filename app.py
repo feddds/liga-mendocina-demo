@@ -2,6 +2,9 @@ import io, csv, smtplib, datetime, threading, os, sqlite3
 from email.mime.multipart import MIMEMultipart
 from email.mime.text import MIMEText
 from email.mime.application import MIMEApplication
+from pagos_mp import pagos_bp
+from dotenv import load_dotenv
+load_dotenv()
 from flask import Flask, request, redirect, session, render_template_string, Response, send_file, g
 from fpdf import FPDF
 
@@ -52,7 +55,6 @@ th{background:#0a4a2b;color:white}
 .export-row, .botones-exportar { display: flex !important; gap: 10px !important; width: 100% !important; }
 .export-row a, .botones-exportar a { flex: 0 0 auto !important; display: flex !important; align-items: center !important; justify-content: center !important; text-align: center !important; padding: 12px 8px !important; margin: 0 !important; box-sizing: border-box; white-space: nowrap; }
 
-
 /* PARCHE CAT CENTRAR - 3 botones EXPORTAR al centro */
 .export-row, .botones-exportar { display: flex !important; justify-content: center !important; align-items: center !important; gap: 10px !important; width: 100% !important; flex-wrap: wrap !important; }
 .export-row a, .botones-exportar a { flex: 0 0 auto !important; display: inline-flex !important; align-items: center !important; justify-content: center !important; }
@@ -81,8 +83,6 @@ if DATA_DIR == "/data" and not os.path.exists(DB) and os.path.exists("liga.db"):
 
 EMAIL_REMITENTE = "fabiand@didiosistemas.com.ar"
 EMAIL_CLAVE_APP = "iutu skcd dmut zhij"
-
-
 
 
 
@@ -270,7 +270,6 @@ def get_clubes():
     db = get_db()
     return [r[0] for r in db.execute("SELECT nombre FROM clubes ORDER BY nombre").fetchall()]
 
-
 # --- PARCHE CAT: USUARIOS CLUBES ---
 def slug_club(nombre):
     n = str(nombre).lower().strip()
@@ -340,7 +339,6 @@ def migrar_cargos_viejos():
             db.commit()
     except Exception as e:
         print("migrar cargos:", e)
-
 
 
 # --- Esquema esperado (el bueno, el de tu PC) ---
@@ -471,7 +469,6 @@ def enviar_email(destinatario, asunto, texto, pdf_bytes=None, pdf_nombre="recibo
     threading.Thread(target=_enviar_email_real, args=(destinatario, asunto, texto, pdf_bytes, pdf_nombre), daemon=True).start()
     return True
 
-
 def formatear_pesos(v):
     try:
         n = float(v or 0)
@@ -575,7 +572,6 @@ def generar_pdf_recibo(nombre_jugador, dni, club, total, detalle=None, numero=No
         return out.encode("latin-1", "ignore")
     return bytes(out)
 
-
 @app.route("/")
 def index():
     return render_template_string(ESTILO + """
@@ -673,7 +669,7 @@ def panel():
         if c["id"] in u["pagos"]:
             estado = '<span class="pagado">PAGADO</span>'
         else:
-            estado = '<a href="/pagar/' + str(c["id"]) + '"><button style="width:auto;padding:9px 18px">PAGAR</button></a>'
+            estado = '<a href="/pagar/' + str(c["id"]) + '"><button style="width:auto;padding:9px 18px">PAGAR CON MP</button></a>'
         cargos_html += '<div class="cargo"><span>' + c["nombre"] + '</span><span><b>$' + str(c["monto"]) + '</b> ' + estado + '</span></div>'
     if habilitado:
         badge = '<span class="badge habilitado">HABILITADO PARA JUGAR</span>'
@@ -687,15 +683,46 @@ def panel():
 def pagar(cid):
     email = session.get("email")
     if not email: return redirect("/login")
-    agregar_pago(email, cid)
     u = get_usuario(email)
-    _cargo_pagado = [c for c in get_cargos_pago() if c["id"] == cid]
-    if True: # recibo por cada cargo, no solo cuando paga todo
-        jug = JUGADORES[u["dni_jugador"]]
-        monto_pago = sum(c["monto"] for c in get_cargos_pago() if c["id"] == cid)
-        pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], monto_pago, detalle=_cargo_pagado)
-        enviar_email(email, "Recibo de Pago - LiMen", "Gracias! Pagaste $" + str(monto_pago) + " por " + jug["nombre"] + ". Adjunto tu recibo.", pdf_bytes=pdf_bytes)
+    if not u: return redirect("/login")
+    if cid in u["pagos"]:
+        return redirect("/panel")
+    cargos = [c for c in get_cargos_pago() if c["id"] == cid]
+    if not cargos:
+        return redirect("/panel")
+    c = cargos[0]
+    jug = JUGADORES[u["dni_jugador"]]
+    try:
+        from mercadopago_service import crear_preferencia
+        base = os.getenv("BASE_URL", "http://localhost:5000")
+        pref = crear_preferencia(
+            cuota_id=f"{email}|{cid}",
+            titulo=f"{c['nombre']} - {jug['nombre']}",
+            monto=float(c["monto"]),
+            email_pagador=email,
+            back_urls={"success": f"{base}/pago-exitoso", "failure": f"{base}/pago-fallido", "pending": f"{base}/pago-pendiente"},
+        )
+        print("MP pref:", pref)
+        if pref.get("error"):
+            return f"<h2>Error Mercado Pago</h2><p>{pref.get('message')} - {pref.get('error')}</p><a href='/panel'>Volver</a>"
+        init_point = pref.get("init_point") or pref.get("sandbox_init_point")
+        if init_point:
+            return redirect(init_point)
+    except Exception as e:
+        print("Error MP pagar:", e)
     return redirect("/panel")
+
+@app.route("/pago-exitoso")
+def pago_exitoso():
+    return render_template_string(ESTILO + "<div class='card center'><h2>✅ Pago recibido</h2><p>Estamos confirmando tu pago con Mercado Pago.</p><p>En unos segundos vas a ver el cargo como PAGADO y te llega el recibo por email.</p><a href='/panel'><button>VOLVER AL PANEL</button></a></div>")
+
+@app.route("/pago-fallido")
+def pago_fallido():
+    return render_template_string(ESTILO + "<div class='card center'><h2>❌ Pago no completado</h2><p>No se pudo completar el pago. Podes intentarlo de nuevo.</p><a href='/panel'><button>VOLVER AL PANEL</button></a></div>")
+
+@app.route("/pago-pendiente")
+def pago_pendiente():
+    return render_template_string(ESTILO + "<div class='card center'><h2>⏳ Pago pendiente</h2><p>Tu pago quedo pendiente de confirmacion. Cuando se acredite te avisamos.</p><a href='/panel'><button>VOLVER AL PANEL</button></a></div>")
 
 @app.route("/pagar_todo")
 def pagar_todo():
@@ -708,7 +735,6 @@ def pagar_todo():
     pdf_bytes = generar_pdf_recibo(jug["nombre"], u["dni_jugador"], jug["club"], monto_pago, detalle=get_cargos_pago())
     enviar_email(email, "Recibo de Pago - LiMen", "Gracias! Pagaste $" + str(monto_pago) + " por " + jug["nombre"] + ". Adjunto tu recibo. Ya estas HABILITADO.", pdf_bytes=pdf_bytes)
     return redirect("/panel")
-
 
 
 
@@ -911,7 +937,6 @@ def reset_usuario(em):
     db.commit()
     return redirect("/admin/usuarios")
 
-
 @app.route("/admin/usuarios/cambiar/<em>", methods=["GET","POST"])
 def cambiar_jugador(em):
     if not session.get("email"): return redirect("/login")
@@ -1004,7 +1029,6 @@ def admin_login():
     <label>Clave</label><input name="password" type="password" required><button class="btn-admin">ENTRAR AL PANEL</button></form>
     <p class="small">Demo: admin@liga.com / admin123</p><a href="/">Volver</a></div>
     """)
-
 
 @app.route("/admin/jugadores/exportar")
 def exportar_jugadores():
@@ -1182,7 +1206,6 @@ def admin_exportar():
         writer.writerow([jug.get("nombre",""), dni, jug.get("club",""), jug.get("categoria",""), email_por_dni.get(str(dni),""), pagado, estado])
     return Response(output.getvalue(), mimetype="text/csv", headers={"Content-Disposition": "attachment; filename=pagos.csv"})
 
-
 def _map_dni_a_habilitado():
     try:
         cargos = get_cargos_pago()
@@ -1210,7 +1233,6 @@ def _map_dni_a_habilitado():
     except Exception as e:
         print("map habilitado error", e)
     return mapa
-
 
 @app.route("/admin/jugadores", methods=["GET","POST"])
 def admin_jugadores():
@@ -1346,7 +1368,6 @@ document.querySelectorAll("table tr").forEach(function(tr){
     """ + paginador + """
     </div>
     """)
-
 
 @app.route("/admin/jugadores/editar/<dni>", methods=["GET","POST"])
 def admin_editar_jugador(dni):
@@ -1679,7 +1700,6 @@ def admin_borrar_cargo(nombre):
     <div style="font-size:48px">ADVERTENCIA</div><h2>Dar de Baja cargo?</h2><p class="small">Queda en historial, no se borra. No se cobrara mas.</p><form method="post"><label>Motivo (ej: cambio de precio)</label><input name="motivo" placeholder="Ej: Cambio de precio 2026" required><button class="btn-danger">SI, DAR DE BAJA</button></form><p><a href='/admin/cargos'><button style='background:#eee;color:#333'>Cancelar</button></a></p><p><b></button></a></div>
     """)
 
-
 # ===== PERSONAL DE LA LIGA =====
 @app.route("/admin/personal", methods=["GET","POST"])
 def admin_personal():
@@ -1743,10 +1763,8 @@ def admin_personal_reset(em):
 
 
 
-
 def admin_salir():
     session.pop("admin", None); return redirect("/")
-
 
 # --- PARCHE CAT: RUTAS CLUB ---
 @app.route("/admin/clubes/usuario/<path:club>", methods=["GET","POST"])
@@ -1850,7 +1868,6 @@ def club_exportar():
     out = bytes(pdf.output())
     return Response(out, mimetype="application/pdf", headers={"Content-Disposition": f"attachment; filename=habilitados_{slug_club(club)}.pdf"})
 
-
 # --- PARCHE CAT: CAMBIAR CLAVE CLUB ---
 @app.route("/club/cambiar_clave", methods=["GET","POST"])
 def club_cambiar_clave():
@@ -1869,7 +1886,6 @@ def club_cambiar_clave():
         db.commit()
         return render_template_string(ESTILO + f"<div class='card center'><h2>✅ Clave cambiada</h2><p>Club: <b>{club}</b><br>Usuario: <b>{usuario}</b><br>Nueva clave guardada.</p><a href='/club/panel'><button>Volver al Panel</button></a></div>")
     return render_template_string(ESTILO + f"<div class='card center'><h2>Cambiar Clave</h2><p>Club: <b>{club}</b><br>Usuario: <b>{usuario}</b></p><form method='post'><label>Nueva clave</label><input name='nueva' type='text' required minlength='4'><label>Repetir nueva clave</label><input name='repetir' type='text' required minlength='4'><br><button>GUARDAR NUEVA CLAVE</button></form><br><a href='/club/panel'>Cancelar</a></div>")
-
 
 @app.route("/club/pagos")
 def club_pagos():
@@ -1954,7 +1970,6 @@ def club_pagos():
 @app.route("/logout")
 def logout():
     session.clear(); return redirect("/")
-
 
 
 # --- V2.9 - ABM Torneos, Temporadas, Tipos, Niveles + Importar Excel ---
@@ -2070,7 +2085,6 @@ def admin_importar():
     return render_template_string(ESTILO + """<div class="card"><div class="topbar"><h2>📥 Importar Excel de 9000</h2><a href="/admin/panel">Volver</a></div><p>Subí el Excel que te dio la Liga (hoja Data). Usa el DNI para no duplicar.</p><form method="post" enctype="multipart/form-data"><input type="file" name="file" accept=".xlsx" required><button>IMPORTAR</button></form></div>""")
 
 
-
 # --- ADMIN TUTORES ---
 @app.route("/admin/tutores")
 
@@ -2146,6 +2160,8 @@ def admin_tutores():
       <p style="font-size:12px;color:#888;margin-top:10px">Total tutores: {len(tutores)}</p>
     </div>
     """
+
+app.register_blueprint(pagos_bp)
 
 if __name__ == "__main__":
     import os
