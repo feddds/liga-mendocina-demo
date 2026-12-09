@@ -105,8 +105,8 @@ def logo():
         return send_file("logo.png", mimetype="image/png")
     return "", 404
 
-ADMIN_USER = "admin@liga.com"
-ADMIN_PASS = "admin123"
+ADMIN_USER = os.getenv("ADMIN_USER", "admin@liga.com")
+ADMIN_PASS = os.getenv("ADMIN_PASS", "admin123")
 
 JUGADORES = {
     "50812892": {"nombre": "BENJAMIN CASTRO CAMPOS", "club": "LUJAN SPORT CLUB", "categoria": "U-15", "torneo": "COPA PLATA 8VA"},
