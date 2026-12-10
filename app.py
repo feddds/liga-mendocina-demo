@@ -661,7 +661,7 @@ def panel():
             historial_html += "<a href='/descargar_recibo_total'><button class='btn-sec'>DESCARGAR COMPROBANTE TOTAL EN PDF</button></a>"
         historial_html += "</div>"
     # NUEVA REGLA: Habilita solo INSCRIPCION (OBLIGATORIO). PASE es OPCIONAL y no bloquea.
-    _oblig = [c for c in get_cargos_pago() if c.get("tipo","OBLIGATORIO")=="OBLIGATORIO" and "PASE" not in str(c.get("nombre","")).upper()]
+    _oblig = [c for c in get_cargos_pago() if c.get("tipo","OBLIGATORIO")=="OBLIGATORIO" and "PASE" not in str(c.get("nombre","")).upper() and "PRUEBA" not in str(c.get("nombre","")).upper()]
     _pend_oblig = sum(c["monto"] for c in _oblig if c["id"] not in u["pagos"])
     habilitado = _pend_oblig == 0
     cargos_html = ""
@@ -1070,12 +1070,14 @@ def admin_panel():
                 por_cargo_stats[cc["id"]]["cobrado"] += cc["monto"]
                 por_cargo_stats[cc["id"]]["cant"] += 1
         total_recaudado += pagado
-        _oblig2 = [c for c in CARGOS_LIST if c.get("tipo","OBLIGATORIO")=="OBLIGATORIO" and "PASE" not in str(c.get("nombre","")).upper()]
+        _oblig2 = [c for c in CARGOS_LIST if c.get("tipo","OBLIGATORIO")=="OBLIGATORIO" and "PASE" not in str(c.get("nombre","")).upper() and "PRUEBA" not in str(c.get("nombre","")).upper()]
         habilitado = all(c["id"] in u["pagos"] for c in _oblig2)
         if habilitado: cant_pagados += 1
         else: cant_pendientes += 1
         if habilitado:
             badge = '<span class="badge habilitado">HABILITADO</span>'
+        elif pagado and pagado > 0:
+            badge = '<span class="badge" style="background:#f59e0b;color:white">PARCIAL $' + str(int(pagado)) + '</span>'
         else:
             badge = '<span class="badge pendiente-bg">PENDIENTE</span>'
         filas += "<tr><td><b>" + str(jug["nombre"] or "") + "</b><br><span class='small'>" + str(email or "") + "</span></td><td>" + str(jug["club"] or "") + "<br>" + str(jug["categoria"] or "") + "</td><td>$" + str(pagado or 0) + "</td><td>" + str(badge or "") + "</td></tr>"
@@ -1213,7 +1215,7 @@ def _map_dni_a_habilitado():
         cargos = []
     total = sum(c["monto"] for c in cargos)
     # REGLA NUEVA: Solo INSCRIPCION (OBLIGATORIO) habilita. PASE es OPCIONAL, no bloquea.
-    oblig = [cc for cc in cargos if cc.get("tipo","OBLIGATORIO")=="OBLIGATORIO" and "PASE" not in str(cc.get("nombre","")).upper()]
+    oblig = [cc for cc in cargos if cc.get("tipo","OBLIGATORIO")=="OBLIGATORIO" and "PASE" not in str(cc.get("nombre","")).upper() and "PRUEBA" not in str(cc.get("nombre","")).upper()]
     total_oblig = sum(cc["monto"] for cc in oblig)
     mapa = {}
     # primero todos los JUGADORES en 0
