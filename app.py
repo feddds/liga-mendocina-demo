@@ -73,10 +73,11 @@ th{background:#0a4a2b;color:white}
 """
 app.secret_key = "liga-mendocina-demo-123"
 import os
-DATA_DIR = "/data" if os.path.exists("/data") else "."
+DATA_DIR = os.environ.get("DATA_DIR") or ("/data" if os.path.exists("/data") else "/var/data" if os.path.exists("/var/data") else ".")
+os.makedirs(DATA_DIR, exist_ok=True)
 DB = os.path.join(DATA_DIR, "liga.db")
 # Migrar base vieja al disco la primera vez
-if DATA_DIR == "/data" and not os.path.exists(DB) and os.path.exists("liga.db"):
+if DATA_DIR in ("/data","/var/data") and not os.path.exists(DB) and os.path.exists("liga.db"):
     import shutil
     shutil.copy("liga.db", DB)
     print("MIGRADO liga.db a /data")
@@ -89,7 +90,7 @@ EMAIL_CLAVE_APP = "iutu skcd dmut zhij"
 # --- MIGRACION BAJA V2: asegurar columna estado ---
 try:
     import sqlite3 as _sq
-    _mdb = _sq.connect("liga.db")
+    _mdb = _sq.connect(DB)
     _cols = [r[1] for r in _mdb.execute("PRAGMA table_info(jugadores)").fetchall()]
     if "estado" not in _cols:
         _mdb.execute("ALTER TABLE jugadores ADD COLUMN estado TEXT DEFAULT 'ACTIVO'")
@@ -1011,7 +1012,7 @@ def admin_login():
         # Personal de la Liga - tabla admins
         try:
             import sqlite3 as _sq
-            _con = _sq.connect('liga.db')
+            _con = _sq.connect(DB)
             _con.row_factory = _sq.Row
             _row = _con.execute("SELECT * FROM admins WHERE lower(email)=lower(?)", (request.form["email"],)).fetchone()
             _con.close()
@@ -1287,7 +1288,7 @@ def admin_jugadores():
 
     # Torneos para desplegable
     try:
-        _db = sqlite3.connect("liga.db")
+        _db = sqlite3.connect(DB)
         _lista = [r[0] for r in _db.execute("SELECT nombre FROM torneos ORDER BY nombre")]
         _db.close()
     except Exception:
@@ -1388,7 +1389,7 @@ def admin_editar_jugador(dni):
         opciones_e += "<option value=\"" + c + "\"" + sel + ">" + c + "</option>"
     # Torneos editar
     try:
-        _db2 = sqlite3.connect("liga.db")
+        _db2 = sqlite3.connect(DB)
         _lista_e = [r[0] for r in _db2.execute("SELECT nombre FROM torneos ORDER BY nombre")]
         _db2.close()
     except Exception:
@@ -1411,7 +1412,7 @@ def admin_editar_jugador(dni):
     # --- PAGOS DE ESTE JUGADOR (directo a DB) ---
     pagos_html = ""
     try:
-        _dbp = sqlite3.connect("liga.db")
+        _dbp = sqlite3.connect(DB)
         _dbp.row_factory = sqlite3.Row
         # 1. Tutores de este DNI
         try:
@@ -1708,7 +1709,7 @@ def admin_personal():
     if not session.get("admin"): return redirect("/admin")
     if session.get("admin_rol") != "SUPER ADMIN": return redirect("/admin/panel")
     import sqlite3 as _sq
-    con = _sq.connect('liga.db'); con.row_factory = _sq.Row
+    con = _sq.connect(DB); con.row_factory = _sq.Row
     con.execute("""CREATE TABLE IF NOT EXISTS admins (email TEXT PRIMARY KEY, nombre TEXT, password TEXT, rol TEXT DEFAULT 'ADMIN', activo INTEGER DEFAULT 1, es_prueba INTEGER DEFAULT 0, creado TEXT DEFAULT CURRENT_TIMESTAMP)""")
     if request.method == "POST":
         email = request.form.get("email","").strip().lower()
@@ -1749,17 +1750,17 @@ def admin_personal():
 @app.route("/admin/personal/desactivar/<path:em>")
 def admin_personal_desactivar(em):
     if not session.get("admin"): return redirect("/admin")
-    import sqlite3 as _sq; con=_sq.connect('liga.db'); con.execute("UPDATE admins SET activo=0 WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
+    import sqlite3 as _sq; con=_sq.connect(DB); con.execute("UPDATE admins SET activo=0 WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
 
 @app.route("/admin/personal/reactivar/<path:em>")
 def admin_personal_reactivar(em):
     if not session.get("admin"): return redirect("/admin")
-    import sqlite3 as _sq; con=_sq.connect('liga.db'); con.execute("UPDATE admins SET activo=1 WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
+    import sqlite3 as _sq; con=_sq.connect(DB); con.execute("UPDATE admins SET activo=1 WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
 
 @app.route("/admin/personal/reset/<path:em>")
 def admin_personal_reset(em):
     if not session.get("admin"): return redirect("/admin")
-    import sqlite3 as _sq; con=_sq.connect('liga.db'); con.execute("UPDATE admins SET password='1234' WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
+    import sqlite3 as _sq; con=_sq.connect(DB); con.execute("UPDATE admins SET password='1234' WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
 
 @app.route("/admin/salir")
 
