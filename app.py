@@ -82,8 +82,8 @@ if DATA_DIR in ("/data","/var/data") and not os.path.exists(DB) and os.path.exis
     shutil.copy("liga.db", DB)
     print("MIGRADO liga.db a /data")
 
-EMAIL_REMITENTE = "fabiand@didiosistemas.com.ar"
-EMAIL_CLAVE_APP = "iutu skcd dmut zhij"
+EMAIL_REMITENTE = os.getenv("EMAIL_REMITENTE", "tesorerialimefu@gmail.com")
+EMAIL_CLAVE_APP = os.getenv("EMAIL_CLAVE_APP", "")
 
 
 
