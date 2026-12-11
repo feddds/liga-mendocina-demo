@@ -1,5 +1,6 @@
 import io, csv, smtplib, datetime, threading, os, sqlite3
 from email.mime.multipart import MIMEMultipart
+from email.utils import formataddr
 from email.mime.text import MIMEText
 from email.mime.application import MIMEApplication
 from pagos_mp import pagos_bp
@@ -447,7 +448,8 @@ init_db()
 def _enviar_email_real(destinatario, asunto, texto, pdf_bytes=None, pdf_nombre="recibo.pdf"):
     try:
         msg = MIMEMultipart()
-        msg["From"] = EMAIL_REMITENTE
+        msg["From"] = formataddr(("LiMen - Liga Mendocina", EMAIL_REMITENTE))
+        msg["Reply-To"] = EMAIL_REMITENTE
         msg["To"] = destinatario
         msg["Subject"] = asunto
         msg.attach(MIMEText(texto, "plain"))
@@ -602,7 +604,7 @@ def registro():
             return redirect("/login")
         crear_usuario(email, dni)
         jug = JUGADORES[dni]
-        enviar_email(email, "Tu cuenta LiMen - Bienvenido", "Hola! Tu cuenta fue creada.\nUsuario: " + email + "\nClave: " + dni + "\nJugador: " + jug["nombre"])
+        enviar_email(email, "Tu cuenta LiMen esta lista", "Hola!\n\nTu cuenta en LiMen - Liga Mendocina de Futbol ya esta creada.\n\nPodes ingresar en: https://liga-mendocina-demo.onrender.com/login\n\nTu usuario es tu email: " + email + "\nTu acceso es el DNI del jugador: " + dni + "\nJugador: " + jug["nombre"] + "\n\nSi no pediste esta cuenta, ignora este correo.\n\nGracias!\nTesoreria LiMen - Liga Mendocina")
         return render_template_string(ESTILO + "<div class='card center'><h2>Cuenta creada!</h2><p>Te enviamos un correo a <b>" + email + "</b></p><p><b>Clave:</b> " + dni + "<br><b>Jugador:</b> " + jug["nombre"] + "</p><a href='/login'><button>INGRESAR AHORA</button></a></div>")
     return render_template_string(ESTILO + """
     <div class="card"><img src="/logo.png" class="logo-mini"><h2 class="center">Crear cuenta</h2>
