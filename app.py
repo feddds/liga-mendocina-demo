@@ -976,7 +976,8 @@ def olvidado():
         db.execute("UPDATE usuarios SET password='1234' WHERE email=?", (em,))
         db.commit()
         jug = JUGADORES.get(row[0], {})
-        return ESTILO + f"<div class=\"card\"><h2>✅ Recuperado!</h2><p>Email: {em}<br>DNI asociado: <b>{row[0]}</b><br>Jugador: <b>{jug.get('nombre','-')}</b><br>Tu clave nueva es: <b>1234</b></p><p><a href='/login'>← Ir a Login</a></p></div>"
+        enviar_email(em, "Recuperaste tu clave LiMen", "Hola!\n\nRecuperaste tu acceso a LiMen - Liga Mendocina de Futbol.\n\nPodes ingresar en: https://liga-mendocina-demo.onrender.com/login\n\nTu usuario es tu email: " + em + "\nTu clave nueva es: 1234\nDNI asociado: " + str(row[0]) + "\nJugador: " + jug.get('nombre','-') + "\n\nTe recomendamos cambiar tu clave cuando ingreses.\n\nSi no pediste este cambio, avisa a Tesoreria.\n\nGracias!\nTesoreria LiMen - Liga Mendocina")
+        return ESTILO + f"<div class=\"card\"><h2>✅ Recuperado!</h2><p>Email: {em}<br>DNI asociado: <b>{row[0]}</b><br>Jugador: <b>{jug.get('nombre','-')}</b><br>Tu clave nueva es: <b>1234</b></p><p>Te enviamos el detalle a tu correo.</p><p><a href='/login'>← Ir a Login</a></p></div>"
     msg = ""
     if request.method == "POST":
         email = request.form.get("email","").strip().lower()
