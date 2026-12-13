@@ -581,10 +581,11 @@ def index():
     <div class="card center">
         <img src="/logo.png" class="logo">
         <h1>LiMen - Liga Mendoza</h1>
-        <p><b>Autogestión de Jugadores - LiMen</b><br>Paga la inscripcion sin hacer cola</p>
+        <p><b>Autogestión de Jugadores - LiMen</b></p>
         <a href="/registro"><button>SOY PADRE / MADRE - CREAR MI CUENTA</button></a><br><br>
         <a href="/login"><button style="background:#222">YA TENGO CUENTA - INGRESAR</button></a><br><br>
         <a href="/admin">Acceso Liga / Admin</a>
+        <p class="small" style="margin-top:16px">¿Problemas de Ingreso? Contactarse a: <a href="mailto:tesorerialimefu@gmail.com">LiMen - Liga Mendocina &lt;tesorerialimefu@gmail.com&gt;</a></p>
     </div>
     """)
 
@@ -636,7 +637,7 @@ def login():
     <div class="card"><img src="/logo.png" class="logo-mini"><h2 class="center">Ingresar</h2>
     <form method="post"><label>Usuario (tu email o usuario de club)</label><input name="email" type="text" required>
     <label>Clave</label><input name="password" type="password" required placeholder="Tu DNI">
-    <button>INGRESAR</button></form><p style='text-align:center;margin-top:12px'><a href="/olvidado" style='color:#e91e63;font-weight:bold'>¿Olvidaste tu DNI / Clave? Recuperar acá</a></p><a href="/">Volver</a></div>
+    <button>INGRESAR</button></form><p style='text-align:center;margin-top:12px'><a href="/olvidado" style='color:#e91e63;font-weight:bold'>¿Olvidaste tu DNI / Clave? Recuperar acá</a></p><p class="small" style="text-align:center">¿Problemas de Ingreso? Contactarse a: <a href="mailto:tesorerialimefu@gmail.com">LiMen - Liga Mendocina &lt;tesorerialimefu@gmail.com&gt;</a></p><a href="/">Volver</a></div>
     """)
 
 @app.route("/panel")
