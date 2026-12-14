@@ -1032,7 +1032,7 @@ def admin_login():
     <div class="card"><img src="/logo.png" class="logo-mini"><h2 class="center">Panel LiMen - Admin</h2>
     <form method="post"><label>Usuario Admin</label><input name="email" required placeholder="admin@liga.com">
     <label>Clave</label><input name="password" type="password" required><button class="btn-admin">ENTRAR AL PANEL</button></form>
-    <p class="small">Demo: admin@liga.com / admin123</p><a href="/">Volver</a></div>
+</p><a href="/">Volver</a></div>
     """)
 
 @app.route("/admin/jugadores/exportar")
