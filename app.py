@@ -152,6 +152,7 @@ def init_db():
 
     db.execute("CREATE TABLE IF NOT EXISTS pagos (email TEXT, cargo_id INTEGER, PRIMARY KEY(email, cargo_id))")
     db.execute("CREATE TABLE IF NOT EXISTS jugadores (dni TEXT PRIMARY KEY, nombre TEXT, club TEXT, categoria TEXT, torneo TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS jugadores_pendientes (id INTEGER PRIMARY KEY AUTOINCREMENT, dni TEXT UNIQUE, nombre TEXT, club TEXT, categoria TEXT, torneo TEXT, estado TEXT DEFAULT 'PENDIENTE', motivo_rechazo TEXT, fecha TEXT DEFAULT CURRENT_TIMESTAMP)")
     db.execute("CREATE TABLE IF NOT EXISTS clubes (nombre TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS clubes_usuarios (club TEXT PRIMARY KEY, usuario TEXT UNIQUE, password TEXT)")
     db.execute("CREATE TABLE IF NOT EXISTS categorias (nombre TEXT PRIMARY KEY)")
@@ -595,7 +596,7 @@ def registro():
         email = request.form["email"].lower().strip()
         dni = request.form["dni"].strip()
         if dni not in JUGADORES:
-            return render_template_string(ESTILO + "<div class='card center'><h2>DNI no encontrado</h2><p>El DNI " + dni + " no esta en la base.</p><a href='/registro'><button class='btn-sec'>Volver</button></a></div>")
+            return render_template_string(ESTILO + "<div class='card center'><h2>DNI no encontrado</h2><p>El DNI " + dni + " no esta en la base.<br><br><b>Verificar con su club.</b></p><a href='/registro'><button class='btn-sec'>Volver</button></a></div>")
         # CONTROL DNI UNICO: un DNI = un solo usuario
         db_tmp = get_db()
         existe = db_tmp.execute("SELECT email FROM usuarios WHERE dni_jugador=?", (dni,)).fetchone()
@@ -1125,7 +1126,7 @@ def admin_panel():
     html += f"<h3 style='margin-top:20px'>🍩 {titulo_torta}</h3><div style='display:flex;gap:20px;align-items:center;flex-wrap:wrap;justify-content:center;background:#fafafa;border-radius:12px;padding:15px'><div style='position:relative;width:170px;height:170px;flex-shrink:0'><div style='width:170px;height:170px;border-radius:50%;background:conic-gradient({grad_str});box-shadow:0 2px 10px rgba(0,0,0,0.15)'></div><div style='position:absolute;top:50%;left:50%;transform:translate(-50%,-50%);width:95px;height:95px;background:white;border-radius:50%;display:flex;flex-direction:column;align-items:center;justify-content:center;box-shadow:inset 0 0 8px rgba(0,0,0,0.08)'><span style='font-size:11px;color:#888'>TOTAL</span><b style='font-size:17px'>${total_para_torta}</b><span style='font-size:10px;color:#888'>{len(USUARIOS)} jugador(s)</span></div></div><div>{leyenda}</div></div>"
     html += "<h3 style='margin-top:15px'>Por Cargo</h3><table><tr><th>Cargo</th><th>Monto</th><th>Cobrado</th><th>Pendiente</th><th>Pagaron</th></tr>" + filas_cargo + "</table><br>" 
     html += "<div style='display:flex;gap:8px;flex-wrap:wrap;justify-content:center;align-items:center;width:100%'><a href='/admin/exportar?filtro=todos'><button class='btn-excel'>EXPORTAR TODOS A EXCEL</button></a><a href='/admin/exportar?filtro=habilitados'><button style='background:#16a34a'>EXPORTAR SOLO HABILITADOS</button></a><a href='/admin/exportar?filtro=pendientes'><button style='background:#dc2626'>EXPORTAR SOLO CON DEUDA</button></a></div>"
-    html += "<a href='/admin/personal'><button style='background:#7c3aed;color:white;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-weight:700'>👥 Personal</button></a> <a href='/admin/jugadores'><button style='background:#0a4a2b'>+ CARGAR NUEVO JUGADOR</button></a>"
+    html += "<a href='/admin/personal'><button style='background:#7c3aed;color:white;border:none;padding:10px 16px;border-radius:8px;cursor:pointer;font-weight:700'>👥 Personal</button></a> <a href='/admin/jugadores'><button style='background:#0a4a2b'>+ CARGAR NUEVO JUGADOR</button></a> <a href='/admin/jugadores_pendientes'><button style='background:#f59e0b'>⏳ JUGADORES PENDIENTES DE VERIFICACION</button></a>"
     html += "<a href='/admin/clubes'><button style='background:#6a1b9a'>CLUBES - ALTA / BAJA / MODIFICAR</button></a>"
     html += "<a href='/admin/categorias'><button style='background:#007bff'>CATEGORIAS - ALTA / BAJA / MODIFICAR</button></a>"
     html += "<a href='/admin/cargos'><button style='background:#ff7f00'>CARGOS - INSCRIPCION / SEGURO / CARNET</button></a>"
@@ -1696,7 +1697,7 @@ def admin_editar_cargo(nombre):
     <button style="background:#ff7f00">GUARDAR</button></form></div>
     """)
 
-@app.route("/admin/cargos/borrar/<nombre>", methods=["GET","POST"])
+@app.route("/admin/cargos/borrar/<path:nombre>", methods=["GET","POST"])
 def admin_borrar_cargo(nombre):
     if not session.get("admin"): return redirect("/admin")
     if request.method == "POST":
@@ -1799,7 +1800,7 @@ def club_panel():
         if not hab: continue
         total_hab += 1
         filas += f"<tr><td><b>{jug.get('nombre','')}</b></td><td>{dni}</td><td>{jug.get('categoria','')}</td><td>HABILITADO</td></tr>"
-    return render_template_string(ESTILO + f"<div class='card' style='max-width:900px'><h2>{club}</h2><p>Usuario: <b>{usuario}</b> | Jugadores HABILITADOS: <b>{total_hab}</b></p><div style='text-align:center;margin:15px 0'><a href='/club/exportar' style='display:block;background:#28a745;color:white;padding:18px;border-radius:12px;font-weight:900;text-decoration:none;font-size:18px'>DESCARGAR PLANILLA HABILITADOS</a></div><table><tr><th>Jugador</th><th>DNI</th><th>Categoria</th><th>Estado</th></tr>{filas}</table><br><a href='/club/pagos'><button class='btn-sec' style='background:#2e7d32;color:white;width:100%;padding:12px;border-radius:10px;font-weight:bold;margin-bottom:8px'>💰 VER PAGOS</button></a><a href='/logout'><button class='btn-sec' style='width:100%;padding:12px;border-radius:10px;font-weight:bold'>Salir</button></a></div>")
+    return render_template_string(ESTILO + f"<div class='card' style='max-width:900px'><h2>{club}</h2><p>Usuario: <b>{usuario}</b> | Jugadores HABILITADOS: <b>{total_hab}</b></p><div style='text-align:center;margin:15px 0'><a href='/club/exportar' style='display:block;background:#28a745;color:white;padding:18px;border-radius:12px;font-weight:900;text-decoration:none;font-size:18px'>DESCARGAR PLANILLA HABILITADOS</a></div><table><tr><th>Jugador</th><th>DNI</th><th>Categoria</th><th>Estado</th></tr>{filas}</table><br><a href='/club/jugadores_pendientes'><button class='btn-sec' style='background:#f59e0b;color:white;width:100%;padding:12px;border-radius:10px;font-weight:bold;margin-bottom:8px'>⏳ CARGAR JUGADOR / VER MIS PENDIENTES</button></a><a href='/club/pagos'><button class='btn-sec' style='background:#2e7d32;color:white;width:100%;padding:12px;border-radius:10px;font-weight:bold;margin-bottom:8px'>💰 VER PAGOS</button></a><a href='/logout'><button class='btn-sec' style='width:100%;padding:12px;border-radius:10px;font-weight:bold'>Salir</button></a></div>")
 
 @app.route("/club/exportar")
 def club_exportar():
@@ -1874,6 +1875,129 @@ def club_exportar():
     pdf.cell(0, 5, "Documento generado desde el sistema LiMen - Valido como planilla de habilitados.", align="C")
     out = bytes(pdf.output())
     return Response(out, mimetype="application/pdf", headers={"Content-Disposition": f"attachment; filename=habilitados_{slug_club(club)}.pdf"})
+
+
+# --- PARCHE CAT MAGICO: JUGADORES PENDIENTES DE VERIFICACION ---
+@app.route("/club/jugadores_pendientes", methods=["GET","POST"])
+def club_jugadores_pendientes():
+    usuario = session.get("club_usuario")
+    club = session.get("club")
+    if not usuario: return redirect("/login")
+    msg = ""
+    if request.method == "POST":
+        dni = request.form.get("dni","").strip()
+        nombre = request.form.get("nombre","").strip().upper()
+        categoria = request.form.get("categoria","").strip().upper()
+        torneo = request.form.get("torneo","").strip().upper() or "COPA PLATA 8VA"
+        if dni and nombre:
+            db = get_db()
+            # 1. Ya existe en Jugadores? No se deja cargar
+            existe = db.execute("SELECT dni FROM jugadores WHERE dni=?", (dni,)).fetchone()
+            if existe:
+                msg = "<div style='background:#f8d7da;padding:12px;border-radius:8px'><b>Ese DNI ya esta cargado, verifica los datos.</b><br>Ya forma parte de la base de Jugadores.</div>"
+            else:
+                existe_p = db.execute("SELECT dni, estado FROM jugadores_pendientes WHERE dni=?", (dni,)).fetchone()
+                if existe_p:
+                    msg = "<div style='background:#fff3cd;padding:12px;border-radius:8px'><b>Ese DNI ya esta cargado como Pendiente de Verificacion.</b><br>La Liga todavia no lo autoriza.</div>"
+                else:
+                    db.execute("INSERT INTO jugadores_pendientes (dni,nombre,club,categoria,torneo,estado) VALUES (?,?,?,?,?,'PENDIENTE')", (dni,nombre,club,categoria,torneo))
+                    db.commit()
+                    msg = "<div style='background:#d4edda;padding:12px;border-radius:8px'><b>✅ Jugador cargado como Pendiente de Verificacion.</b><br>La Liga lo tiene que autorizar para que figure como habilitado.</div>"
+    db = get_db()
+    try:
+        rows = db.execute("SELECT id,dni,nombre,categoria,torneo,estado,motivo_rechazo,fecha FROM jugadores_pendientes WHERE club=? ORDER BY fecha DESC", (club,)).fetchall()
+    except Exception:
+        rows = []
+    try:
+        cats = [r[0] for r in db.execute("SELECT nombre FROM categorias ORDER BY nombre").fetchall()]
+    except Exception:
+        cats = []
+    opt_cats = "".join([f"<option value='{c}'>{c}</option>" for c in cats])
+    filas = ""
+    for _id,_dni,_nom,_cat,_tor,_est,_mot,_fec in rows:
+        if _est == "PENDIENTE":
+            badge = "<span style='background:#f59e0b;color:white;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:900'>PENDIENTE DE VERIFICACION</span>"
+            mot_txt = ""
+        elif _est == "RECHAZADO":
+            badge = "<span style='background:#dc3545;color:white;padding:2px 8px;border-radius:10px;font-size:11px;font-weight:900'>RECHAZADO</span>"
+            mot_txt = f"<br><small><b>Motivo:</b> {_mot or ''}</small>"
+        else:
+            badge = _est
+            mot_txt = ""
+        filas += f"<tr><td><b>{_nom}</b><br><span class='small'>DNI: {_dni}</span>{mot_txt}</td><td>{_cat}</td><td>{_tor}</td><td>{badge}</td></tr>"
+    if not filas:
+        filas = "<tr><td colspan='4' style='text-align:center'>Todavia no cargaste jugadores pendientes.</td></tr>"
+    return render_template_string(ESTILO + f"""
+    <div class='card' style='max-width:900px'><img src='/logo.png' class='logo-mini'>
+    <div class='topbar'><h2>Mis Jugadores Pendientes - {club}</h2><a href='/club/panel'>Volver al panel</a></div>
+    {msg}
+    <h3>Cargar Nuevo Jugador (Pendiente de Verificacion)</h3>
+    <p class='small'>El jugador NO entra a la base de Jugadores hasta que la Liga lo autorice. No hace falta poner Club, ya es tu club.</p>
+    <form method='post'>
+      <label>DNI del Jugador</label><input name='dni' required placeholder='Ej: 51234567' inputmode='numeric'>
+      <label>Nombre y Apellido</label><input name='nombre' required placeholder='Ej: JUAN PEREZ'>
+      <label>Categoria</label><select name='categoria' required style='width:100%;padding:14px;margin:8px 0 14px;border:1.5px solid #ddd;border-radius:10px;font-size:16px'>{opt_cats}</select>
+      <label>Torneo</label><input name='torneo' placeholder='COPA PLATA 8VA' value='COPA PLATA 8VA'>
+      <button>CARGAR COMO PENDIENTE</button>
+    </form>
+    <h3>Mis Jugadores Pendientes ({len(rows)})</h3>
+    <p class='small'>Si un padre te dice "A mi hijo no lo dejan jugar", mostras esto: vos lo cargaste, la Liga todavia no autoriza.</p>
+    <table><tr><th>Jugador / DNI</th><th>Categoria</th><th>Torneo</th><th>Estado</th></tr>{filas}</table>
+    </div>""")
+
+@app.route("/admin/jugadores_pendientes")
+def admin_jugadores_pendientes():
+    if not session.get("admin"): return redirect("/admin")
+    db = get_db()
+    try:
+        rows = db.execute("SELECT id,dni,nombre,club,categoria,torneo,fecha FROM jugadores_pendientes WHERE estado='PENDIENTE' ORDER BY fecha ASC").fetchall()
+    except Exception:
+        rows = []
+    filas = ""
+    for _id,_dni,_nom,_club,_cat,_tor,_fec in rows:
+        filas += f"<tr><td><b>{_nom}</b><br><span class='small'>DNI: {_dni} | Fecha: {_fec or ''}</span></td><td>{_club}</td><td>{_cat}</td><td>{_tor}</td><td><a href='/admin/jugadores_pendientes/autorizar/{_id}'><button style='width:auto;padding:7px 12px;background:#28a745'>✅ AUTORIZADO</button></a> <a href='/admin/jugadores_pendientes/rechazar/{_id}'><button style='width:auto;padding:7px 12px;background:#dc3545'>❌ RECHAZAR</button></a></td></tr>"
+    if not filas:
+        filas = "<tr><td colspan='5' style='text-align:center'>No hay jugadores pendientes de verificacion. ✅</td></tr>"
+    return render_template_string(ESTILO + f"""
+    <div class='card' style='max-width:900px'><img src='/logo.png' class='logo-mini'>
+    <div class='topbar'><h2>Jugadores Pendientes de Verificacion</h2><a href='/admin/panel'>Volver al panel</a></div>
+    <p class='small'>Estos jugadores los cargaron los clubes. No forman parte de la base Jugadores hasta que los autorices con un clic.</p>
+    <h3>Pendientes ({len(rows)})</h3>
+    <table><tr><th>Jugador / DNI</th><th>Club</th><th>Categoria</th><th>Torneo</th><th>Acciones</th></tr>{filas}</table>
+    </div>""")
+
+@app.route("/admin/jugadores_pendientes/autorizar/<int:pid>")
+def admin_autorizar_pendiente(pid):
+    if not session.get("admin"): return redirect("/admin")
+    db = get_db()
+    row = db.execute("SELECT dni,nombre,club,categoria,torneo FROM jugadores_pendientes WHERE id=? AND estado='PENDIENTE'", (pid,)).fetchone()
+    if row:
+        dni,nombre,club,categoria,torneo = row
+        agregar_jugador_db(dni, nombre, club, categoria, torneo)
+        db.execute("DELETE FROM jugadores_pendientes WHERE id=?", (pid,))
+        db.commit()
+    return redirect("/admin/jugadores_pendientes")
+
+@app.route("/admin/jugadores_pendientes/rechazar/<int:pid>", methods=["GET","POST"])
+def admin_rechazar_pendiente(pid):
+    if not session.get("admin"): return redirect("/admin")
+    db = get_db()
+    row = db.execute("SELECT dni,nombre,club FROM jugadores_pendientes WHERE id=? AND estado='PENDIENTE'", (pid,)).fetchone()
+    if not row: return redirect("/admin/jugadores_pendientes")
+    if request.method == "POST":
+        motivo = request.form.get("motivo","").strip()
+        if not motivo: motivo = "Datos a verificar"
+        db.execute("UPDATE jugadores_pendientes SET estado='RECHAZADO', motivo_rechazo=? WHERE id=?", (motivo, pid))
+        db.commit()
+        return redirect("/admin/jugadores_pendientes")
+    dni,nombre,club = row
+    return render_template_string(ESTILO + f"""
+    <div class='card center'><img src='/logo.png' class='logo-mini'>
+    <h2>Rechazar Jugador Pendiente</h2>
+    <p><b>{nombre}</b><br>DNI: {dni}<br>Club: {club}</p>
+    <form method='post'><label>Causa del rechazo</label><input name='motivo' required placeholder='Ej: DNI incorrecto, falta categoria...'><br><button style='background:#dc3545'>RECHAZAR</button></form>
+    <br><a href='/admin/jugadores_pendientes'>Cancelar</a></div>""")
+
 
 # --- PARCHE CAT: CAMBIAR CLAVE CLUB ---
 @app.route("/club/cambiar_clave", methods=["GET","POST"])
