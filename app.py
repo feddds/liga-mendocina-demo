@@ -543,7 +543,7 @@ def generar_pdf_recibo(nombre_jugador, dni, club, total, detalle=None, numero=No
     import os
     if os.path.exists("logo.png"):
         try:
-            pdf.image("logo.png", x=80, y=8, w=50)
+            pdf.image("logo.png", x=91, y=8, w=28)
             pdf.ln(35)
         except Exception as e:
             print("logo fallo:", e)
@@ -1823,7 +1823,7 @@ def club_exportar():
     pdf.add_page()
     # Encabezado
     try:
-        pdf.image("logo.png", x=10, y=8, w=28)
+        pdf.image("logo.png", x=91, y=8, w=28)
     except: pass
     pdf.set_font("Helvetica", "B", 18)
     pdf.set_xy(42, 10)
