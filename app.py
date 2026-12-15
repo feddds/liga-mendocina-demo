@@ -1382,6 +1382,13 @@ def admin_editar_jugador(dni):
     if not session.get("admin"): return redirect("/admin")
     j = JUGADORES.get(dni)
     if not j: return redirect("/admin/jugadores")
+    # leer fecha_nac directo de DB
+    try:
+        _dbfn = get_db()
+        _rowfn = _dbfn.execute("SELECT fecha_nac FROM jugadores WHERE dni=?", (dni,)).fetchone()
+        _fecha_nac_val = _rowfn[0] if _rowfn and _rowfn[0] else (j.get("fecha_nac") or "")
+    except Exception:
+        _fecha_nac_val = j.get("fecha_nac") or "" 
     clubes_e = get_clubes()
     cats_e = get_categorias()
     opciones_categorias = ""
@@ -1413,6 +1420,17 @@ def admin_editar_jugador(dni):
         categoria = request.form["categoria"].strip().upper()
         torneo = request.form["torneo"].strip().upper()
         agregar_jugador_db(dni, nombre, club, categoria, torneo)
+        # --- guardar fecha_nac ---
+        try:
+            fnac = request.form.get("fecha_nac","").strip()
+            if fnac:
+                db2 = get_db()
+                db2.execute("UPDATE jugadores SET fecha_nac=? WHERE dni=?", (fnac, dni))
+                db2.commit()
+                if dni in JUGADORES:
+                    JUGADORES[dni]["fecha_nac"] = fnac
+        except Exception as e:
+            print("fecha_nac error:", e)
         return redirect("/admin/jugadores")
     # --- PAGOS DE ESTE JUGADOR (directo a DB) ---
     pagos_html = ""
@@ -1460,7 +1478,8 @@ def admin_editar_jugador(dni):
       <label>Club</label><select name="club" required style="width:100%;padding:14px;margin:8px 0 14px;border:1.5px solid #ddd;border-radius:10px;font-size:16px">""" + opciones_e + """</select>
       <label>Categoria</label><select name="categoria" required style="width:100%;padding:14px;margin:8px 0 14px;border:1.5px solid #ddd;border-radius:10px;font-size:16px">""" + opciones_categorias + """</select>
       <label>Torneo</label><input list="lista_torneos_e" name="torneo" required value='""" + j["torneo"] + """' style="width:100%;padding:14px;margin:8px 0 14px;border:1.5px solid #ddd;border-radius:10px;font-size:16px"><datalist id="lista_torneos_e">""" + opciones_torneos_e + """</datalist>
-      <button>GUARDAR CAMBIOS</button>
+      <label>Fecha de Nacimiento</label><input type="date" name="fecha_nac" value='""" + _fecha_nac_val + """'>
+      <button>GUARDAR CAMBIOS</button></form></div>
     </form>""" + pagos_html + """
     </div>
     """)
@@ -1806,76 +1825,130 @@ def club_panel():
 def club_exportar():
     from fpdf import FPDF
     from datetime import datetime
+    import sqlite3
     usuario = session.get("club_usuario")
     club = session.get("club")
     if not usuario: return redirect("/login")
     hab_map = _map_dni_a_habilitado()
+    try:
+        _db = sqlite3.connect(DB)
+        _db.row_factory = sqlite3.Row
+        _fmap = {str(r["dni"]): (r["fecha_nac"] or "") for r in _db.execute("SELECT dni, fecha_nac FROM jugadores")}
+        _db.close()
+    except:
+        _fmap = {}
     jugadores_hab = []
     for dni, jug in JUGADORES.items():
         if jug.get("club") != club: continue
         hab, pagado, total = hab_map.get(str(dni), (False, 0, 0))
         if not hab: continue
-        jugadores_hab.append((jug.get("nombre",""), str(dni), jug.get("categoria",""), jug.get("torneo","")))
-    jugadores_hab.sort(key=lambda x: x[0])
-    torneo = jugadores_hab[0][3] if jugadores_hab else ""
+        nom_completo = (jug.get("nombre","") or "").strip()
+        fnac_raw = _fmap.get(str(dni), "") or jug.get("fecha_nac","") or ""
+        fnac = fnac_raw
+        try:
+            if len(fnac_raw) >= 10 and fnac_raw[4] == "-":
+                fnac = fnac_raw[8:10] + "/" + fnac_raw[5:7] + "/" + fnac_raw[0:4]
+        except: pass
+        partes = nom_completo.split()
+        if len(partes) >= 2:
+            nombre_pila = partes[0]
+            apellido = " ".join(partes[1:])
+        else:
+            nombre_pila = nom_completo
+            apellido = ""
+        jugadores_hab.append((apellido, nombre_pila, str(dni), jug.get("categoria",""), fnac))
+    jugadores_hab.sort(key=lambda x: (x[0], x[1]))
+    torneo = ""
+    for dni, jug in JUGADORES.items():
+        if jug.get("club") == club:
+            torneo = jug.get("torneo","") or ""
+            break
     pdf = FPDF(orientation="P", unit="mm", format="A4")
-    pdf.set_auto_page_break(auto=True, margin=20)
+    pdf.set_auto_page_break(auto=True, margin=15)
     pdf.add_page()
-    # Encabezado
-    try:
-        pdf.image("logo.png", x=91, y=8, w=28)
+    try: pdf.image("logo.png", x=10, y=8, w=22)
     except: pass
-    pdf.set_font("Helvetica", "B", 18)
-    pdf.set_xy(42, 10)
-    pdf.cell(0, 8, "LiMen - Liga Mendocina", ln=True)
-    pdf.set_font("Helvetica", "", 10)
-    pdf.set_x(42)
-    pdf.cell(0, 5, "PLANILLA DE JUGADORES HABILITADOS", ln=True)
-    pdf.set_font("Helvetica", "", 9)
-    pdf.set_x(42)
-    pdf.cell(0, 5, f"Generada: {datetime.now().strftime('%d/%m/%Y %H:%M')}  |  Usuario: {usuario}", ln=True)
-    pdf.ln(8)
-    # Datos del club
-    pdf.set_fill_color(20, 90, 50)
-    pdf.set_text_color(255,255,255)
-    pdf.set_font("Helvetica", "B", 12)
-    pdf.cell(0, 10, f"  {club}", fill=True, ln=True)
-    pdf.set_text_color(0,0,0)
-    pdf.set_font("Helvetica", "", 10)
-    pdf.cell(0, 7, f"Torneo: {torneo}   |   Jugadores habilitados: {len(jugadores_hab)}", ln=True)
-    pdf.ln(3)
-    # Tabla
+    pdf.set_font("Helvetica", "B", 14)
+    pdf.set_xy(35, 8)
+    pdf.cell(0, 7, "LiMen - Liga Mendocina", ln=True)
+    pdf.set_font("Helvetica", "B", 11)
+    pdf.set_x(35)
+    pdf.cell(0, 6, "PLANILLA DE PARTIDO - ESTILO COMET", ln=True)
+    pdf.set_font("Helvetica", "", 8)
+    pdf.set_x(35)
+    pdf.cell(0, 5, "Generada: " + datetime.now().strftime("%d/%m/%Y %H:%M") + "  |  Usuario: " + str(usuario), ln=True)
+    pdf.ln(4)
     pdf.set_fill_color(20, 90, 50)
     pdf.set_text_color(255,255,255)
     pdf.set_font("Helvetica", "B", 10)
-    pdf.cell(75, 9, "  JUGADOR", border=1, fill=True)
-    pdf.cell(35, 9, "DNI", border=1, fill=True, align="C")
-    pdf.cell(35, 9, "CATEGORIA", border=1, fill=True, align="C")
-    pdf.cell(45, 9, "ESTADO", border=1, fill=True, align="C", ln=True)
+    pdf.cell(0, 8, "  " + str(club), fill=True, ln=True)
     pdf.set_text_color(0,0,0)
-    pdf.set_font("Helvetica", "", 10)
-    for idx, (nom, dni, cat, tor) in enumerate(jugadores_hab):
-        if idx % 2 == 0:
-            pdf.set_fill_color(240, 245, 240)
-        else:
-            pdf.set_fill_color(255,255,255)
-        pdf.cell(75, 8, f"  {nom}", border=1, fill=True)
-        pdf.cell(35, 8, dni, border=1, fill=True, align="C")
-        pdf.cell(35, 8, cat, border=1, fill=True, align="C")
-        pdf.cell(45, 8, "HABILITADO", border=1, fill=True, align="C", ln=True)
-    if not jugadores_hab:
-        pdf.cell(0, 8, "Sin jugadores habilitados", border=1, ln=True, align="C")
-    pdf.ln(10)
     pdf.set_font("Helvetica", "", 9)
-    pdf.cell(0, 5, "Firma Responsable del Club: ________________________________", ln=True)
+    cat0 = jugadores_hab[0][3] if jugadores_hab else ""
+    pdf.cell(0, 6, "Torneo: " + str(torneo) + "    Categoria: " + str(cat0) + "    Habilitados: " + str(len(jugadores_hab)), ln=True)
+    pdf.cell(95, 6, "Fecha: ____/____/________    Hora: ______", border=0)
+    pdf.cell(95, 6, "Estadio: ________________________", border=0, ln=True)
+    pdf.cell(95, 6, "Rival: _________________________", border=0)
+    pdf.cell(95, 6, "Arbitro: _______________________", border=0, ln=True)
+    pdf.cell(95, 6, "1er Asistente: __________________", border=0)
+    pdf.cell(95, 6, "2do Asistente: __________________", border=0, ln=True)
+    pdf.ln(3)
+    pdf.set_fill_color(20, 90, 50)
+    pdf.set_text_color(255,255,255)
+    pdf.set_font("Helvetica", "B", 8)
+    pdf.cell(10, 8, " N", border=1, fill=True, align="C")
+    pdf.cell(28, 8, " DNI", border=1, fill=True, align="C")
+    pdf.cell(42, 8, " APELLIDO", border=1, fill=True)
+    pdf.cell(38, 8, " NOMBRE", border=1, fill=True)
+    pdf.cell(26, 8, " FEC. NAC.", border=1, fill=True, align="C")
+    pdf.cell(12, 8, " T", border=1, fill=True, align="C")
+    pdf.cell(12, 8, " S", border=1, fill=True, align="C")
+    pdf.cell(12, 8, " A", border=1, fill=True, align="C")
+    pdf.cell(10, 8, "", border=1, fill=True, ln=True)
+    pdf.set_text_color(0,0,0)
+    pdf.set_font("Helvetica", "", 9)
+    for idx, (ape, nom_p, dni, cat, fnac) in enumerate(jugadores_hab):
+        if idx % 2 == 0: pdf.set_fill_color(240,245,240)
+        else: pdf.set_fill_color(255,255,255)
+        pdf.cell(10, 7, str(idx+1), border=1, fill=True, align="C")
+        pdf.cell(28, 7, dni, border=1, fill=True, align="C")
+        pdf.cell(42, 7, " " + ape, border=1, fill=True)
+        pdf.cell(38, 7, " " + nom_p, border=1, fill=True)
+        pdf.cell(26, 7, fnac, border=1, fill=True, align="C")
+        pdf.cell(12, 7, "", border=1, fill=True)
+        pdf.cell(12, 7, "", border=1, fill=True)
+        pdf.cell(12, 7, "", border=1, fill=True)
+        pdf.cell(10, 7, "", border=1, fill=True, ln=True)
+    for idx in range(len(jugadores_hab), 18):
+        if idx % 2 == 0: pdf.set_fill_color(240,245,240)
+        else: pdf.set_fill_color(255,255,255)
+        pdf.cell(10, 7, str(idx+1), border=1, fill=True, align="C")
+        pdf.cell(28, 7, "", border=1, fill=True)
+        pdf.cell(42, 7, "", border=1, fill=True)
+        pdf.cell(38, 7, "", border=1, fill=True)
+        pdf.cell(26, 7, "", border=1, fill=True)
+        pdf.cell(12, 7, "", border=1, fill=True)
+        pdf.cell(12, 7, "", border=1, fill=True)
+        pdf.cell(12, 7, "", border=1, fill=True)
+        pdf.cell(10, 7, "", border=1, fill=True, ln=True)
     pdf.ln(4)
-    pdf.cell(0, 5, "Firma LiMen: ________________________________", ln=True)
-    pdf.ln(4)
-    pdf.set_font("Helvetica", "I", 8)
+    pdf.set_fill_color(20, 90, 50)
+    pdf.set_text_color(255,255,255)
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.cell(0, 8, "  CUERPO TECNICO", fill=True, ln=True)
+    pdf.set_text_color(0,0,0)
+    pdf.set_font("Helvetica", "", 9)
+    for cargo in ["1. Director Tecnico:", "2. Entrenador Asistente:", "3. Medico:", "4. Delegado:", "5. Oficial de Seguridad:"]:
+        pdf.cell(60, 6, cargo, border=0)
+        pdf.cell(90, 6, "Nombre: _________________________   DNI: _______________", border=0, ln=True)
+    pdf.ln(6)
+    pdf.cell(95, 6, "Firma Director Tecnico: ___________________", border=0)
+    pdf.cell(95, 6, "Firma Capitan N: ______ ___________________", border=0, ln=True)
+    pdf.ln(3)
+    pdf.set_font("Helvetica", "I", 7)
     pdf.cell(0, 5, "Documento generado desde el sistema LiMen - Valido como planilla de habilitados.", align="C")
     out = bytes(pdf.output())
-    return Response(out, mimetype="application/pdf", headers={"Content-Disposition": f"attachment; filename=habilitados_{slug_club(club)}.pdf"})
-
+    return Response(out, mimetype="application/pdf", headers={"Content-Disposition": "attachment; filename=habilitados_" + slug_club(club) + ".pdf"})
 
 # --- PARCHE CAT MAGICO: JUGADORES PENDIENTES DE VERIFICACION ---
 @app.route("/club/jugadores_pendientes", methods=["GET","POST"])
