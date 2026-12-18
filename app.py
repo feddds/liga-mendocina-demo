@@ -143,26 +143,7 @@ def close_db(e=None):
     db = g.pop("db", None)
     if db: db.close()
 
-def init_db()
-# --- PARCHE CAT: FORZAR CAMBIO CLAVE A TODOS UNA SOLA VEZ ---
-try:
-    import os
-    _marker_forzar = os.path.join(DATA_DIR, ".forzar_clave_hecho")
-    if not os.path.exists(_marker_forzar):
-        _cf = sqlite3.connect(DB, timeout=30)
-        try:
-            _cols_f = [x[1] for x in _cf.execute("PRAGMA table_info(clubes_usuarios)").fetchall()]
-            if "debe_cambiar_clave" in _cols_f:
-                _cf.execute("UPDATE clubes_usuarios SET debe_cambiar_clave=1")
-                _cf.commit()
-                print("FORZAR CAMBIO CLAVE A TODOS ✅")
-        except Exception as e:
-            print("Forzar clave error:", e)
-        _cf.close()
-        open(_marker_forzar, "w").write("ok")
-except Exception as e:
-    print("Forzar clave general:", e)
-# --- FIN PARCHE CAT FORZAR ---:
+def init_db():
     db = sqlite3.connect(DB, timeout=30)
     try:
         db.execute("PRAGMA journal_mode=WAL")
@@ -196,6 +177,12 @@ except Exception as e:
             db.commit()
     except Exception: pass
     db.execute("CREATE TABLE IF NOT EXISTS clubes_usuarios (club TEXT PRIMARY KEY, usuario TEXT UNIQUE, password TEXT, debe_cambiar_clave INTEGER DEFAULT 0)")
+    try:
+        db.execute("UPDATE clubes_usuarios SET debe_cambiar_clave=1")
+        db.commit()
+        print("FORZAR CAMBIO CLAVE A TODOS ✅")
+    except Exception as e:
+        print("Forzar clave error:", e)
     try:
         _cols_cu = [x[1] for x in db.execute("PRAGMA table_info(clubes_usuarios)").fetchall()]
         if "debe_cambiar_clave" not in _cols_cu:
@@ -364,6 +351,12 @@ def get_usuario_club(club):
 def crear_usuario_club(club):
     db = get_db()
     db.execute("CREATE TABLE IF NOT EXISTS clubes_usuarios (club TEXT PRIMARY KEY, usuario TEXT UNIQUE, password TEXT, debe_cambiar_clave INTEGER DEFAULT 0)")
+    try:
+        db.execute("UPDATE clubes_usuarios SET debe_cambiar_clave=1")
+        db.commit()
+        print("FORZAR CAMBIO CLAVE A TODOS ✅")
+    except Exception as e:
+        print("Forzar clave error:", e)
     try:
         _cols_cu = [x[1] for x in db.execute("PRAGMA table_info(clubes_usuarios)").fetchall()]
         if "debe_cambiar_clave" not in _cols_cu:
