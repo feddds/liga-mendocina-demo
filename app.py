@@ -128,8 +128,14 @@ CARGOS = [
 
 def get_db():
     if "db" not in g:
-        g.db = sqlite3.connect(DB)
+        g.db = sqlite3.connect(DB, timeout=30)
         g.db.row_factory = sqlite3.Row
+        try:
+            g.db.execute("PRAGMA journal_mode=WAL")
+            g.db.execute("PRAGMA busy_timeout=30000")
+            g.db.execute("PRAGMA synchronous=NORMAL")
+        except Exception as e:
+            print("WAL:", e)
     return g.db
 
 @app.teardown_appcontext
@@ -137,8 +143,31 @@ def close_db(e=None):
     db = g.pop("db", None)
     if db: db.close()
 
-def init_db():
-    db = sqlite3.connect(DB)
+def init_db()
+# --- PARCHE CAT: FORZAR CAMBIO CLAVE A TODOS UNA SOLA VEZ ---
+try:
+    import os
+    _marker_forzar = os.path.join(DATA_DIR, ".forzar_clave_hecho")
+    if not os.path.exists(_marker_forzar):
+        _cf = sqlite3.connect(DB, timeout=30)
+        try:
+            _cols_f = [x[1] for x in _cf.execute("PRAGMA table_info(clubes_usuarios)").fetchall()]
+            if "debe_cambiar_clave" in _cols_f:
+                _cf.execute("UPDATE clubes_usuarios SET debe_cambiar_clave=1")
+                _cf.commit()
+                print("FORZAR CAMBIO CLAVE A TODOS ✅")
+        except Exception as e:
+            print("Forzar clave error:", e)
+        _cf.close()
+        open(_marker_forzar, "w").write("ok")
+except Exception as e:
+    print("Forzar clave general:", e)
+# --- FIN PARCHE CAT FORZAR ---:
+    db = sqlite3.connect(DB, timeout=30)
+    try:
+        db.execute("PRAGMA journal_mode=WAL")
+        db.execute("PRAGMA busy_timeout=30000")
+    except Exception: pass
     db.execute("CREATE TABLE IF NOT EXISTS usuarios (email TEXT PRIMARY KEY, dni_jugador TEXT, password TEXT, nombre TEXT)")
     # MIGRACION AUTO: si la tabla es vieja, agregar columna nombre
     try:
@@ -152,9 +181,27 @@ def init_db():
 
     db.execute("CREATE TABLE IF NOT EXISTS pagos (email TEXT, cargo_id INTEGER, PRIMARY KEY(email, cargo_id))")
     db.execute("CREATE TABLE IF NOT EXISTS jugadores (dni TEXT PRIMARY KEY, nombre TEXT, club TEXT, categoria TEXT, torneo TEXT)")
-    db.execute("CREATE TABLE IF NOT EXISTS jugadores_pendientes (id INTEGER PRIMARY KEY AUTOINCREMENT, dni TEXT UNIQUE, nombre TEXT, club TEXT, categoria TEXT, torneo TEXT, estado TEXT DEFAULT 'PENDIENTE', motivo_rechazo TEXT, fecha TEXT DEFAULT CURRENT_TIMESTAMP)")
-    db.execute("CREATE TABLE IF NOT EXISTS clubes (nombre TEXT PRIMARY KEY)")
-    db.execute("CREATE TABLE IF NOT EXISTS clubes_usuarios (club TEXT PRIMARY KEY, usuario TEXT UNIQUE, password TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS jugadores_pendientes (id INTEGER PRIMARY KEY AUTOINCREMENT, dni TEXT UNIQUE, nombre TEXT, club TEXT, categoria TEXT, torneo TEXT, estado TEXT DEFAULT 'PENDIENTE', motivo_rechazo TEXT, fecha TEXT DEFAULT CURRENT_TIMESTAMP, anio_nacimiento TEXT)")
+    try:
+        _cols_p = [x[1] for x in db.execute("PRAGMA table_info(jugadores_pendientes)").fetchall()]
+        if "anio_nacimiento" not in _cols_p:
+            db.execute("ALTER TABLE jugadores_pendientes ADD COLUMN anio_nacimiento TEXT")
+            db.commit()
+    except Exception: pass
+    db.execute("CREATE TABLE IF NOT EXISTS clubes (nombre TEXT PRIMARY KEY, email TEXT)")
+    try:
+        _cols_cl = [x[1] for x in db.execute("PRAGMA table_info(clubes)").fetchall()]
+        if "email" not in _cols_cl:
+            db.execute("ALTER TABLE clubes ADD COLUMN email TEXT")
+            db.commit()
+    except Exception: pass
+    db.execute("CREATE TABLE IF NOT EXISTS clubes_usuarios (club TEXT PRIMARY KEY, usuario TEXT UNIQUE, password TEXT, debe_cambiar_clave INTEGER DEFAULT 0)")
+    try:
+        _cols_cu = [x[1] for x in db.execute("PRAGMA table_info(clubes_usuarios)").fetchall()]
+        if "debe_cambiar_clave" not in _cols_cu:
+            db.execute("ALTER TABLE clubes_usuarios ADD COLUMN debe_cambiar_clave INTEGER DEFAULT 0")
+            db.commit()
+    except Exception: pass
     db.execute("CREATE TABLE IF NOT EXISTS categorias (nombre TEXT PRIMARY KEY)")
     db.execute("CREATE TABLE IF NOT EXISTS cargos (nombre TEXT PRIMARY KEY, monto INTEGER)")
     db.execute("CREATE TABLE IF NOT EXISTS temporadas (nombre TEXT PRIMARY KEY, activa INTEGER DEFAULT 1)")
@@ -273,6 +320,26 @@ def get_clubes():
     db = get_db()
     return [r[0] for r in db.execute("SELECT nombre FROM clubes ORDER BY nombre").fetchall()]
 
+def get_email_club(club):
+    try:
+        db = get_db()
+        r = db.execute("SELECT email FROM clubes WHERE nombre=?", (club,)).fetchone()
+        return (r[0] or "").strip() if r else ""
+    except Exception:
+        return ""
+
+def notificar_club(club, asunto, texto):
+    email = get_email_club(club)
+    if email:
+        print(f"NOTIFICAR CLUB {club} <{email}>: {asunto}")
+        try:
+            enviar_email(email, asunto, texto)
+        except Exception as e:
+            print("Error notificar club:", e)
+        return email
+    print(f"NOTIFICAR CLUB {club}: sin email, no se envia - {asunto}")
+    return ""
+
 # --- PARCHE CAT: USUARIOS CLUBES ---
 def slug_club(nombre):
     n = str(nombre).lower().strip()
@@ -296,20 +363,29 @@ def get_usuario_club(club):
 
 def crear_usuario_club(club):
     db = get_db()
-    db.execute("CREATE TABLE IF NOT EXISTS clubes_usuarios (club TEXT PRIMARY KEY, usuario TEXT UNIQUE, password TEXT)")
+    db.execute("CREATE TABLE IF NOT EXISTS clubes_usuarios (club TEXT PRIMARY KEY, usuario TEXT UNIQUE, password TEXT, debe_cambiar_clave INTEGER DEFAULT 0)")
+    try:
+        _cols_cu = [x[1] for x in db.execute("PRAGMA table_info(clubes_usuarios)").fetchall()]
+        if "debe_cambiar_clave" not in _cols_cu:
+            db.execute("ALTER TABLE clubes_usuarios ADD COLUMN debe_cambiar_clave INTEGER DEFAULT 0")
+            db.commit()
+    except Exception: pass
     base = slug_club(club)
     usuario = base
     i = 2
     while db.execute("SELECT 1 FROM clubes_usuarios WHERE usuario=?", (usuario,)).fetchone():
         usuario = f"{base}_{i}"
         i += 1
-    db.execute("INSERT OR IGNORE INTO clubes_usuarios VALUES (?,?,?)", (club, usuario, "1234"))
+    db.execute("INSERT OR IGNORE INTO clubes_usuarios (club, usuario, password, debe_cambiar_clave) VALUES (?,?,?,1)", (club, usuario, "1234"))
+    db.execute("UPDATE clubes_usuarios SET debe_cambiar_clave=1 WHERE club=?", (club,))
     db.commit()
     return usuario
 
-def agregar_club_db(nombre):
+def agregar_club_db(nombre, email=""):
     db = get_db()
-    db.execute("INSERT OR IGNORE INTO clubes VALUES (?)", (nombre,))
+    db.execute("INSERT OR IGNORE INTO clubes (nombre, email) VALUES (?,?)", (nombre, email or ""))
+    if email:
+        db.execute("UPDATE clubes SET email=? WHERE nombre=?", (email, nombre))
     db.commit()
 
 def borrar_club_db(nombre):
@@ -628,6 +704,12 @@ def login():
         if row_club and row_club["password"] == clave:
             session["club_usuario"] = email
             session["club"] = row_club["club"]
+            try:
+                _dc = int(row_club["debe_cambiar_clave"] or 0)
+            except Exception:
+                _dc = 0
+            if _dc == 1:
+                return redirect("/club/cambiar_clave")
             return redirect("/club/panel")
         u = get_usuario(email)
         if u and isinstance(u, dict) and u.get("password") == clave:
@@ -1525,8 +1607,9 @@ def admin_clubes():
     if not session.get("admin"): return redirect("/admin")
     if request.method == "POST":
         nombre = request.form["nombre"].strip().upper()
+        email_club = request.form.get("email","").strip().lower()
         if nombre:
-            agregar_club_db(nombre)
+            agregar_club_db(nombre, email_club)
             return redirect("/admin/clubes")
     clubes = get_clubes()
     cats_list = get_categorias()
@@ -1548,7 +1631,7 @@ def admin_clubes():
     <div class="card" style="max-width:800px"><img src="/logo.png" class="logo-mini">
     <div class="topbar"><h2>ABM Clubes</h2><a href="/admin/panel">Volver al panel</a></div>
     <p class="small">El club se carga una sola vez aca. Despues al cargar jugadores solo se elige de la lista.</p>
-    <form method="post"><label>Nombre del Club</label><input name="nombre" required placeholder="Ej: GODOY CRUZ ANTONIO TOMBA">
+    <form method="post"><label>Nombre del Club</label><input name="nombre" required placeholder="Ej: GODOY CRUZ ANTONIO TOMBA"><label>Email del Club (para avisos automaticos)</label><input name="email" type="email" placeholder="Ej: club@gmail.com">
     <button style="background:#6a1b9a">+ AGREGAR CLUB</button></form>
     <h3><input id="filtro_clubes" placeholder="🔍 Buscar club... Ej: GODOY, LUJAN, CHACRAS" style="width:100%;padding:12px;border-radius:10px;border:2px solid #1a5c34;font-size:16px;margin:10px 0" onkeyup="filtrarClubes()">
 <script>
@@ -1578,11 +1661,18 @@ def admin_editar_club(nombre):
     if not session.get("admin"): return redirect("/admin")
     if request.method == "POST":
         nuevo = request.form["nombre"].strip().upper()
+        email_nuevo = request.form.get("email","").strip().lower()
+        if nuevo and nuevo == nombre:
+            db = get_db()
+            db.execute("UPDATE clubes SET email=? WHERE nombre=?", (email_nuevo, nombre))
+            db.commit()
+            return redirect("/admin/clubes")
         if nuevo and nuevo != nombre:
             db = get_db()
             db.execute("INSERT OR IGNORE INTO clubes VALUES (?)", (nuevo,))
             db.execute("UPDATE jugadores SET club=? WHERE club=?", (nuevo, nombre))
             db.execute("DELETE FROM clubes WHERE nombre=?", (nombre,))
+            db.execute("UPDATE clubes SET email=? WHERE nombre=?", (email_nuevo, nuevo))
             db.commit()
             for dni0, j0 in JUGADORES.items():
                 if j0["club"] == nombre:
@@ -1592,7 +1682,7 @@ def admin_editar_club(nombre):
     <div class="card"><img src="/logo.png" class="logo-mini">
     <div class="topbar"><h2>Editar Club</h2><a href="/admin/clubes">Volver</a></div>
     <p class="small">Si cambias el nombre, se actualiza en todos los jugadores de ese club.</p>
-    <form method="post"><label>Nombre del Club</label><input name="nombre" required value='""" + nombre + """'>
+    <form method="post"><label>Nombre del Club</label><input name="nombre" required value='""" + nombre + """'><label>Email del Club (para avisos automaticos)</label><input name="email" type="email" placeholder="Ej: club@gmail.com" value='""" + get_email_club(nombre) + """'>
     <button style="background:#6a1b9a">GUARDAR CAMBIOS</button></form></div>
     """)
 
@@ -1640,6 +1730,12 @@ def admin_editar_categoria(nombre):
     if not session.get("admin"): return redirect("/admin")
     if request.method == "POST":
         nuevo = request.form["nombre"].strip().upper()
+        email_nuevo = request.form.get("email","").strip().lower()
+        if nuevo and nuevo == nombre:
+            db = get_db()
+            db.execute("UPDATE clubes SET email=? WHERE nombre=?", (email_nuevo, nombre))
+            db.commit()
+            return redirect("/admin/clubes")
         if nuevo and nuevo != nombre:
             db = get_db()
             db.execute("INSERT OR IGNORE INTO categorias VALUES (?)", (nuevo,))
@@ -1799,7 +1895,7 @@ def admin_generar_usuario_club(club):
     if not session.get("admin"): return redirect("/admin")
     if request.method == "POST":
         usuario = crear_usuario_club(club)
-        return render_template_string(ESTILO + f"<div class='card center'><h2>Usuario creado</h2><p>Club: <b>{club}</b><br>Usuario: <b>{usuario}</b><br>Clave: <b>1234</b></p><p class='small'>Pasale esto al club. Entra en /login con ese usuario.</p><a href='/admin/clubes'><button>Volver a Clubes</button></a></div>")
+        return render_template_string(ESTILO + f"<div class='card center'><h2>Usuario creado</h2><p>Club: <b>{club}</b><br>Usuario: <b>{usuario}</b><br>Clave: <b>1234</b></p><p class='small'>Pasale esto al club. La primera vez entra en /login con 1234 y el sistema le va a pedir cambiar la clave si o si.</p><a href='/admin/clubes'><button>Volver a Clubes</button></a></div>")
     uc = get_usuario_club(club)
     if uc:
         return render_template_string(ESTILO + f"<div class='card center'><h2>Usuario del Club</h2><p>Club: <b>{club}</b><br>Usuario: <b>{uc['usuario']}</b><br>Clave actual: <b>{uc['password']}</b></p><form method='post'><button>RESETEAR A 1234</button></form><br><a href='/admin/clubes'>Volver</a></div>")
@@ -1960,8 +2056,9 @@ def club_jugadores_pendientes():
     if request.method == "POST":
         dni = request.form.get("dni","").strip()
         nombre = request.form.get("nombre","").strip().upper()
-        categoria = request.form.get("categoria","").strip().upper()
-        torneo = request.form.get("torneo","").strip().upper() or "COPA PLATA 8VA"
+        anio_nacimiento = request.form.get("anio_nacimiento","").strip()
+        categoria = ("AÑO " + anio_nacimiento) if anio_nacimiento else request.form.get("categoria","").strip().upper()
+        torneo = "COPA PLATA 8VA"
         if dni and nombre:
             db = get_db()
             # 1. Ya existe en Jugadores? No se deja cargar
@@ -1973,12 +2070,12 @@ def club_jugadores_pendientes():
                 if existe_p:
                     msg = "<div style='background:#fff3cd;padding:12px;border-radius:8px'><b>Ese DNI ya esta cargado como Pendiente de Verificacion.</b><br>La Liga todavia no lo autoriza.</div>"
                 else:
-                    db.execute("INSERT INTO jugadores_pendientes (dni,nombre,club,categoria,torneo,estado) VALUES (?,?,?,?,?,'PENDIENTE')", (dni,nombre,club,categoria,torneo))
+                    db.execute("INSERT INTO jugadores_pendientes (dni,nombre,club,categoria,torneo,estado,anio_nacimiento) VALUES (?,?,?,?,?,'PENDIENTE',?)", (dni,nombre,club,categoria,torneo,anio_nacimiento))
                     db.commit()
                     msg = "<div style='background:#d4edda;padding:12px;border-radius:8px'><b>✅ Jugador cargado como Pendiente de Verificacion.</b><br>La Liga lo tiene que autorizar para que figure como habilitado.</div>"
     db = get_db()
     try:
-        rows = db.execute("SELECT id,dni,nombre,categoria,torneo,estado,motivo_rechazo,fecha FROM jugadores_pendientes WHERE club=? ORDER BY fecha DESC", (club,)).fetchall()
+        rows = db.execute("SELECT id,dni,nombre,anio_nacimiento,torneo,estado,motivo_rechazo,fecha FROM jugadores_pendientes WHERE club=? ORDER BY fecha DESC", (club,)).fetchall()
     except Exception:
         rows = []
     try:
@@ -1997,7 +2094,7 @@ def club_jugadores_pendientes():
         else:
             badge = _est
             mot_txt = ""
-        filas += f"<tr><td><b>{_nom}</b><br><span class='small'>DNI: {_dni}</span>{mot_txt}</td><td>{_cat}</td><td>{_tor}</td><td>{badge}</td></tr>"
+        filas += f"<tr><td><b>{_nom}</b><br><span class='small'>DNI: {_dni}</span>{mot_txt}</td><td>{_cat}</td><td>{badge}</td></tr>"
     if not filas:
         filas = "<tr><td colspan='4' style='text-align:center'>Todavia no cargaste jugadores pendientes.</td></tr>"
     return render_template_string(ESTILO + f"""
@@ -2009,13 +2106,13 @@ def club_jugadores_pendientes():
     <form method='post'>
       <label>DNI del Jugador</label><input name='dni' required placeholder='Ej: 51234567' inputmode='numeric'>
       <label>Nombre y Apellido</label><input name='nombre' required placeholder='Ej: JUAN PEREZ'>
-      <label>Categoria</label><select name='categoria' required style='width:100%;padding:14px;margin:8px 0 14px;border:1.5px solid #ddd;border-radius:10px;font-size:16px'>{opt_cats}</select>
-      <label>Torneo</label><input name='torneo' placeholder='COPA PLATA 8VA' value='COPA PLATA 8VA'>
+      <label>Año Nacimiento</label><input name='anio_nacimiento' required placeholder='Ej: 2014' inputmode='numeric' style='width:100%;padding:14px;margin:8px 0 14px;border:1.5px solid #ddd;border-radius:10px;font-size:16px'>
+      <input type='hidden' name='torneo' value='COPA PLATA 8VA'>
       <button>CARGAR COMO PENDIENTE</button>
     </form>
     <h3>Mis Jugadores Pendientes ({len(rows)})</h3>
     <p class='small'>Si un padre te dice "A mi hijo no lo dejan jugar", mostras esto: vos lo cargaste, la Liga todavia no autoriza.</p>
-    <table><tr><th>Jugador / DNI</th><th>Categoria</th><th>Torneo</th><th>Estado</th></tr>{filas}</table>
+    <table><tr><th>Jugador / DNI</th><th>Año Nac.</th><th>Estado</th></tr>{filas}</table>
     </div>""")
 
 @app.route("/admin/jugadores_pendientes")
@@ -2047,6 +2144,7 @@ def admin_autorizar_pendiente(pid):
     if row:
         dni,nombre,club,categoria,torneo = row
         agregar_jugador_db(dni, nombre, club, categoria, torneo)
+        notificar_club(club, f"Jugador AUTORIZADO - {nombre}", f"Hola {club},\n\nEl jugador {nombre} (DNI {dni}) fue AUTORIZADO por la Liga y ya forma parte de la base de jugadores.\n\nGracias!\nLiga Mendocina")
         db.execute("DELETE FROM jugadores_pendientes WHERE id=?", (pid,))
         db.commit()
     return redirect("/admin/jugadores_pendientes")
@@ -2061,6 +2159,7 @@ def admin_rechazar_pendiente(pid):
         motivo = request.form.get("motivo","").strip()
         if not motivo: motivo = "Datos a verificar"
         db.execute("UPDATE jugadores_pendientes SET estado='RECHAZADO', motivo_rechazo=? WHERE id=?", (motivo, pid))
+        notificar_club(club, f"Jugador RECHAZADO - {nombre}", f"Hola {club},\n\nEl jugador {nombre} (DNI {dni}) fue RECHAZADO. Motivo: {motivo}\nCorregilo y volvelo a cargar.\n\nGracias!\nLiga Mendocina")
         db.commit()
         return redirect("/admin/jugadores_pendientes")
     dni,nombre,club = row
@@ -2086,7 +2185,7 @@ def club_cambiar_clave():
         if nueva != repetir:
             return render_template_string(ESTILO + "<div class='card center'><h2>No coinciden</h2><p>Las dos claves no son iguales.</p><a href='/club/cambiar_clave'><button>Intentar de nuevo</button></a></div>")
         db = get_db()
-        db.execute("UPDATE clubes_usuarios SET password=? WHERE usuario=?", (nueva, usuario))
+        db.execute("UPDATE clubes_usuarios SET password=?, debe_cambiar_clave=0 WHERE usuario=?", (nueva, usuario))
         db.commit()
         return render_template_string(ESTILO + f"<div class='card center'><h2>✅ Clave cambiada</h2><p>Club: <b>{club}</b><br>Usuario: <b>{usuario}</b><br>Nueva clave guardada.</p><a href='/club/panel'><button>Volver al Panel</button></a></div>")
     return render_template_string(ESTILO + f"<div class='card center'><h2>Cambiar Clave</h2><p>Club: <b>{club}</b><br>Usuario: <b>{usuario}</b></p><form method='post'><label>Nueva clave</label><input name='nueva' type='text' required minlength='4'><label>Repetir nueva clave</label><input name='repetir' type='text' required minlength='4'><br><button>GUARDAR NUEVA CLAVE</button></form><br><a href='/club/panel'>Cancelar</a></div>")
