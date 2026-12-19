@@ -363,10 +363,22 @@ def crear_usuario_club(club):
             db.execute("ALTER TABLE clubes_usuarios ADD COLUMN debe_cambiar_clave INTEGER DEFAULT 0")
             db.commit()
     except Exception: pass
+    # FIX CAT: Si el club YA tiene usuario, NO crear uno con _2. Reutilizar el original y resetear clave.
+    existente = db.execute("SELECT * FROM clubes_usuarios WHERE club=?", (club,)).fetchone()
+    if existente:
+        db.execute("UPDATE clubes_usuarios SET password='1234', debe_cambiar_clave=1 WHERE club=?", (club,))
+        db.commit()
+        print(f"Club ya tenia usuario, reutilizo: {existente['usuario']} ✅")
+        return existente['usuario']
+    # Si el usuario slug ya existe pero es de OTRO club (nombre parecido), buscar por usuario
     base = slug_club(club)
     usuario = base
     i = 2
     while db.execute("SELECT 1 FROM clubes_usuarios WHERE usuario=?", (usuario,)).fetchone():
+        # Si el usuario que existe es de este mismo club (por nombre parecido), reutilizarlo
+        _otro = db.execute("SELECT * FROM clubes_usuarios WHERE usuario=?", (usuario,)).fetchone()
+        if _otro and _otro['club'] == club:
+            break
         usuario = f"{base}_{i}"
         i += 1
     db.execute("INSERT OR IGNORE INTO clubes_usuarios (club, usuario, password, debe_cambiar_clave) VALUES (?,?,?,1)", (club, usuario, "1234"))
@@ -995,9 +1007,9 @@ def admin_usuarios():
         n_pagos = db.execute("SELECT COUNT(*) FROM pagos WHERE email=?", (em,)).fetchone()[0]
         html += f"<tr><td>{em}</td><td>{dni_j}</td><td>{nombre}</td><td>{club}</td><td>{n_pagos}</td>"
         html += f"<td><a href='/admin/usuarios/cambiar/{em}'><button style='background:#2196f3;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>Cambiar Jugador</button></a> "
-        html += f"<a href='/admin/usuarios/reset/{em}'><button style='background:#ff9800;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>Reset 1234</button></a> "
+        html += f"<a href='/admin/usuarios/reset/{em}'><button style='background:#ff9800;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>Cambiar clave</button></a> "
         html += f"<a href='/admin/usuarios/borrar/{em}' onclick=\"return confirm('Dar de Baja {em}? Se borra usuario y sus pagos. Podra registrarse de nuevo.')\"><button style='background:#dc3545;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>DAR DE BAJA</button></a></div></td></tr>"
-    html += "</table></div><p style=\"font-size:13px;color:#666;margin-top:12px\">Reset: la clave queda en <b>1234</b><br>Dar de Baja: borra usuario + pagos, se puede registrar de nuevo.</p></div><script>function filtrar(){var q=document.getElementById('buscador').value.toLowerCase();var filas=document.querySelectorAll('#tabla tr');for(var i=1;i<filas.length;i++){filas[i].style.display=filas[i].innerText.toLowerCase().includes(q)?'':'none';}}</script>"
+    html += "</table></div><p style=\"font-size:13px;color:#666;margin-top:12px\">Cambiar clave: te pide la clave nueva y la cambia<br>Dar de Baja: borra usuario + pagos, se puede registrar de nuevo.</p></div><script>function filtrar(){var q=document.getElementById('buscador').value.toLowerCase();var filas=document.querySelectorAll('#tabla tr');for(var i=1;i<filas.length;i++){filas[i].style.display=filas[i].innerText.toLowerCase().includes(q)?'':'none';}}</script>"
     return html
 
 @app.route("/admin/usuarios/borrar/<em>")
@@ -1217,7 +1229,7 @@ def admin_panel():
     html += "</div>"
     html += "<a href='/admin/recibos'><button style='background:#0a4a2b'>🧾 VER RECIBOS EMITIDOS</button></a>"
     html += "<a href='/admin/limpiar'><button class='btn-danger'>LIMPIAR DATOS DE PRUEBA</button></a>"
-    html += "<p class='small center'>Limpiar borra todas las cuentas y deja el panel en cero. Guardado en SQLite.</p>"
+    html += "<p class='small center'></p>"
     html += "<table><tr><th>Jugador / Padre</th><th>Club</th><th>Pagado</th><th>Estado</th></tr>" + filas + "</table></div>"
 
     # --- PERMISOS FINO: badge + ocultar solo los botones, sin borrar el panel ---
@@ -1845,7 +1857,7 @@ def admin_personal():
         badge_prueba = " <span style='background:#fef08a;padding:4px 8px;border-radius:20px;font-size:12px'>🧪 PRUEBA</span>" if int(r["es_prueba"] or 0)==1 else ""
         badge_activo = "<span style='background:#dcfce7;color:#166534;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700'>Activo</span>" if int(r["activo"] or 0)==1 else "<span style='background:#fee2e2;color:#991b1b;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700'>Inactivo</span>"
         btn = f"<a href='/admin/personal/desactivar/{r['email']}'><button style='background:#dc3545;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>Desactivar</button></a>" if int(r["activo"] or 0)==1 else f"<a href='/admin/personal/reactivar/{r['email']}'><button style='background:#16a34a;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>Reactivar</button></a>"
-        filas += f"<tr><td><b>{r['nombre']}</b>{badge_prueba}<br><span style='font-size:12px;color:#666'>{r['email']}</span></td><td>{badge_rol}</td><td>{badge_activo}</td><td>{btn} <a href='/admin/personal/reset/{r['email']}' onclick=\"return confirm('Resetear contraseña de {r['email']} a 1234?')\"><button style='background:#6b7280;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>Reset 1234</button></a></td></tr>"
+        filas += f"<tr><td><b>{r['nombre']}</b>{badge_prueba}<br><span style='font-size:12px;color:#666'>{r['email']}</span></td><td>{badge_rol}</td><td>{badge_activo}</td><td>{btn} <a href='/admin/personal/reset/{r['email']}' onclick=\"return confirm('Resetear contraseña de {r['email']} a 1234?')\"><button style='background:#6b7280;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer'>Cambiar clave</button></a></td></tr>"
     html = ESTILO + f"""<div class="card" style="max-width:1050px"><h2>👥 Personal de la Liga</h2><p>Quienes trabajan en la Liga. Sin borrar, solo desactivar. Los datos de prueba se conservan.</p>
     <div style="background:#f8fafc;padding:16px;border-radius:12px;margin-bottom:16px"><h3 style="margin-top:0">+ Nuevo integrante de Personal</h3>
     <form method="post" style="display:grid;grid-template-columns:1fr 1fr;gap:10px">
@@ -1870,10 +1882,14 @@ def admin_personal_reactivar(em):
     if not session.get("admin"): return redirect("/admin")
     import sqlite3 as _sq; con=_sq.connect(DB); con.execute("UPDATE admins SET activo=1 WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
 
-@app.route("/admin/personal/reset/<path:em>")
+@app.route("/admin/personal/reset/<path:em>", methods=['GET','POST'])
 def admin_personal_reset(em):
     if not session.get("admin"): return redirect("/admin")
-    import sqlite3 as _sq; con=_sq.connect(DB); con.execute("UPDATE admins SET password='1234' WHERE email=?", (em,)); con.commit(); con.close(); return redirect("/admin/personal")
+    from flask import request as _rq
+    _nueva = _rq.form.get("nueva_clave") if _rq.method == "POST" else None
+    if not _nueva:
+        return ESTILO + f"<div class='card center'><h2>Cambiar clave</h2><p>Personal: <b>{em}</b></p><form method='post'><label>Nueva clave</label><input name='nueva_clave' required minlength='4' placeholder='Ej: nueva clave'><br><br><button>Cambiar clave</button></form><br><a href='/admin/personal'>Cancelar</a></div>"
+    import sqlite3 as _sq; con=_sq.connect(DB); con.execute("UPDATE admins SET password=? WHERE email=?", (_nueva, em,)); con.commit(); con.close(); return redirect("/admin/personal")
 
 @app.route("/admin/salir")
 
@@ -2422,7 +2438,7 @@ def admin_tutores():
     filas = ""
     for tu in tutores:
         color = "#16a34a" if tu["estado"] == "ACTIVO" else "#dc2626"
-        filas += f"<tr><td style='word-break:break-all'>{tu['email']}</td><td><b>{tu['jugador']}</b><br><span style='font-size:12px;color:#666'>DNI {tu['dni']} - {tu['club']} - {tu['categoria']}</span></td><td><span style='background:#dcfce7;color:#166534;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700'>{tu['estado']}</span></td><td><div class='acciones'><a href='/admin/jugadores?q={tu['dni']}'><button style='background:#2563eb;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;margin:2px'>Ver jugador</button></a> <a href='/admin/usuarios/cambiar/{tu['email']}'><button style='background:#f59e0b;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;margin:2px'>Cambiar Jugador</button></a> <a href='/admin/usuarios/reset/{tu['email']}'><button style='background:#6b7280;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;margin:2px'>Reset 1234</button></a> <a href='/admin/usuarios/borrar/{tu['email']}' onclick=\"return confirm('Dar de Baja {tu['email']}? Se borra usuario y sus pagos.')\"><button style='background:#dc3545;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;margin:2px'>DAR DE BAJA</button></a></div></td></tr>"
+        filas += f"<tr><td style='word-break:break-all'>{tu['email']}</td><td><b>{tu['jugador']}</b><br><span style='font-size:12px;color:#666'>DNI {tu['dni']} - {tu['club']} - {tu['categoria']}</span></td><td><span style='background:#dcfce7;color:#166534;padding:4px 10px;border-radius:20px;font-size:12px;font-weight:700'>{tu['estado']}</span></td><td><div class='acciones'><a href='/admin/jugadores?q={tu['dni']}'><button style='background:#2563eb;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;margin:2px'>Ver jugador</button></a> <a href='/admin/usuarios/cambiar/{tu['email']}'><button style='background:#f59e0b;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;margin:2px'>Cambiar Jugador</button></a> <a href='/admin/usuarios/reset/{tu['email']}'><button style='background:#6b7280;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;margin:2px'>Cambiar clave</button></a> <a href='/admin/usuarios/borrar/{tu['email']}' onclick=\"return confirm('Dar de Baja {tu['email']}? Se borra usuario y sus pagos.')\"><button style='background:#dc3545;color:white;border:none;padding:6px 10px;border-radius:6px;cursor:pointer;margin:2px'>DAR DE BAJA</button></a></div></td></tr>"
     if not filas:
         filas = "<tr><td colspan='4' style='text-align:center;padding:20px'>No hay tutores para mostrar.</td></tr>"
 
@@ -2463,3 +2479,4 @@ if __name__ == "__main__":
     import os
     port = int(os.environ.get("PORT", 5000))
     app.run(host="0.0.0.0", port=port, debug=True)
+
